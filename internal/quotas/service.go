@@ -45,7 +45,7 @@ func defaultFetchers() []struct {
 func NewService() *Service {
 	return &Service{
 		client: &http.Client{
-			Timeout: 10 * time.Second,
+			Timeout: 20 * time.Second,
 		},
 		fetchers: defaultFetchers(),
 	}

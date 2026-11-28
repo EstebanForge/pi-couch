@@ -141,3 +141,14 @@ func TestServiceColdSingleFlight(t *testing.T) {
 		t.Fatalf("provider fns ran %d times, want %d (one round)", got, len(stub))
 	}
 }
+
+// chatgpt.com's usage endpoint measured ~6.8s cold from this box
+// (2026-11-28) and flaked past the old 10s client timeout on the
+// phone's Codex card; 20s keeps the worst case covered while the
+// snapshot still serves stale data instantly.
+func TestClientTimeoutCoversSlowCodex(t *testing.T) {
+	s := NewService()
+	if s.client.Timeout != 20*time.Second {
+		t.Fatalf("client timeout = %s, want 20s", s.client.Timeout)
+	}
+}
