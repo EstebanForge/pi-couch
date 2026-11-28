@@ -1,6 +1,8 @@
 package quotas
 
 import (
+	"context"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -43,9 +45,17 @@ func defaultFetchers() []struct {
 }
 
 func NewService() *Service {
+	// tcp4: the box has no global IPv6 route, and chatgpt.com's CDN
+	// serves AAAA records, so letting the dialer prefer v6 produced
+	// instant "network is unreachable" failures on the Codex card.
 	return &Service{
 		client: &http.Client{
 			Timeout: 20 * time.Second,
+			Transport: &http.Transport{
+				DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+					return (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext(ctx, "tcp4", addr)
+				},
+			},
 		},
 		fetchers: defaultFetchers(),
 	}

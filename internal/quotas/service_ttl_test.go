@@ -1,7 +1,9 @@
 package quotas
 
 import (
+	"context"
 	"errors"
+	"net"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -150,5 +152,37 @@ func TestClientTimeoutCoversSlowCodex(t *testing.T) {
 	s := NewService()
 	if s.client.Timeout != 20*time.Second {
 		t.Fatalf("client timeout = %s, want 20s", s.client.Timeout)
+	}
+}
+
+// The service transport forces tcp4 (no global v6 route on the host;
+// CDNs with AAAA records otherwise win the address sort and fail
+// instantly). A v6-only listener is reachable for a default dialer
+// but must be unreachable through the service transport.
+func TestServiceTransportForcesTCP4(t *testing.T) {
+	ln, err := net.Listen("tcp6", "[::1]:0")
+	if err != nil {
+		t.Skipf("no v6 loopback: %v", err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+
+	tr := NewService().client.Transport.(*http.Transport)
+	defaultDial := &net.Dialer{Timeout: 2 * time.Second}
+	if _, err := defaultDial.Dial("tcp", ln.Addr().String()); err != nil {
+		t.Fatalf("control: default dialer should reach the v6 listener: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := tr.DialContext(ctx, "tcp", ln.Addr().String()); err == nil {
+		t.Fatal("service transport dialed v6; want tcp4 forcing")
 	}
 }

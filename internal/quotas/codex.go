@@ -15,6 +15,7 @@ type codexAuthFile struct {
 	AccessToken string `json:"access_token"`
 	Tokens      struct {
 		AccessToken string `json:"access_token"`
+		AccountID   string `json:"account_id"`
 	} `json:"tokens"`
 }
 
@@ -77,6 +78,12 @@ func fetchCodexQuota(client *http.Client) ProviderQuota {
 	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "codex-cli")
+	// Without the account header the endpoint answers the free-tier
+	// context (plan "free", one 30-day window) instead of the plan's
+	// 5h + weekly windows.
+	if auth.Tokens.AccountID != "" {
+		req.Header.Set("chatgpt-account-id", auth.Tokens.AccountID)
+	}
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -104,7 +111,9 @@ func fetchCodexQuota(client *http.Client) ProviderQuota {
 	pw := u.RateLimit.PrimaryWindow
 	if pw.LimitWindowSeconds > 0 {
 		label := "Session"
-		if pw.LimitWindowSeconds >= 86400*7 {
+		if pw.LimitWindowSeconds >= 86400*25 {
+			label = "Monthly"
+		} else if pw.LimitWindowSeconds >= 86400*7 {
 			label = "Weekly"
 		} else if pw.LimitWindowSeconds >= 86400 {
 			label = "Daily"
