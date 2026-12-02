@@ -1,127 +1,170 @@
 package quotas
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sync"
+	"strconv"
+	"strings"
 	"time"
 )
 
-const (
-	antigravityTokenURL = "https://oauth2.googleapis.com/token"
-	antigravityQuotaURL = "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"
-)
-
 var (
-	agyMu     sync.Mutex
-	agyToken  string
-	agyExpiry time.Time
-	// agyCLIQuotaURL and agyBin are test seams; fetchAntigravityQuotaAt
-	// takes them as parameters so tests never mutate the vars.
+	// agyBin is a test seam; fetchAntigravityQuotaAt takes the binary as a
+	// parameter so tests never mutate the var.
 	agyBin = "agy"
 )
 
-type agyTokenFile struct {
-	ClientID     string `json:"client_id"`
-	ClientSecret string `json:"client_secret"`
-	RefreshToken string `json:"refresh_token"`
+func fetchAntigravityQuota(_ *http.Client) ProviderQuota {
+	return fetchAntigravityQuotaAt(agyBin)
 }
 
-type googleTokenResp struct {
-	AccessToken string  `json:"access_token"`
-	ExpiresIn   float64 `json:"expires_in"`
-}
-
-type agyQuotaResp struct {
-	Groups []struct {
-		Buckets []struct {
-			DisplayName       string  `json:"displayName"`
-			Window            string  `json:"window"`
-			ResetTime         string  `json:"resetTime"`
-			RemainingFraction float64 `json:"remainingFraction"`
-		} `json:"buckets"`
-	} `json:"groups"`
-}
-
-func fetchAntigravityQuota(client *http.Client) ProviderQuota {
-	return fetchAntigravityQuotaAt(client, antigravityQuotaURL, antigravityTokenURL, agyBin)
-}
-
-// fetchAntigravityQuotaAt prefers the agy CLI's own quota report: the
-// HTTP summary endpoint serves only the third-party pool on both known
-// hosts (the Gemini pool is omitted), while the CLI carries every
-// group. The CLI failing (missing binary, cold language server)
-// falls back to the summary.
-func fetchAntigravityQuotaAt(client *http.Client, quotaURL, tokenURL, bin string) ProviderQuota {
+// fetchAntigravityQuotaAt reads the agy CLI's own quota report. The CLI is
+// the only source: the Google Antigravity terms (section 6) forbid service
+// credentials inside third-party software and direct service calls, so the
+// former acp_token exchange and cloudcode summary are gone for good.
+func fetchAntigravityQuotaAt(bin string) ProviderQuota {
 	q := ProviderQuota{
 		ID:        "antigravity",
 		Name:      "Antigravity",
 		Plan:      "Pro",
 		UpdatedAt: time.Now(),
 	}
-	if windows := runAgyQuota(bin); len(windows) > 0 {
-		q.Windows = windows
+	windows, err := runAgyQuota(bin)
+	if err != nil {
+		q.Error = err.Error()
 		return q
 	}
-	return fetchAgySummaryQuota(client, quotaURL, tokenURL, q)
+	q.Windows = windows
+	return q
 }
 
-func runAgyQuota(bin string) []WindowQuota {
+func runAgyQuota(bin string) ([]WindowQuota, error) {
+	if _, err := exec.LookPath(bin); err != nil {
+		return nil, errors.New("agy is not installed")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "-p", "/quota", "--output-format", "json").Output()
+	cmd := exec.CommandContext(ctx, bin, "-p", "/quota", "--output-format", "json")
+	if guard := newOpenerGuard(); guard != "" {
+		defer os.RemoveAll(guard)
+		cmd.Env = envWithGuardPath(guard)
+	}
+	out, err := cmd.Output()
 	if err != nil {
-		return nil
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			combined := string(out) + "\n" + string(exitErr.Stderr)
+			if isSignOutText(combined) {
+				return nil, errors.New("agy is not signed in; run agy to sign in")
+			}
+			return nil, fmt.Errorf("agy quota failed: %s", firstLine(combined))
+		}
+		return nil, fmt.Errorf("agy quota failed: %v", err)
 	}
-	return parseAgyCLIQuota(out)
+	windows := parseAgyCLIQuota(out)
+	if windows == nil {
+		return nil, errors.New("agy returned no quota report")
+	}
+	return windows, nil
 }
 
-// agyGroups finds the quota report's groups array, top-level or nested.
-func agyGroups(raw []byte) []byte {
-	var top struct {
-		Groups []json.RawMessage `json:"groups"`
+// newOpenerGuard writes exit-1 stubs for the openers into a temp directory
+// and returns its path, or "" when it cannot. A signed-out agy tries to open
+// a sign-in browser; from the service there is nobody to approve it and the
+// spawn is pure noise.
+func newOpenerGuard() string {
+	dir, err := os.MkdirTemp("", "couchpi-agy-")
+	if err != nil {
+		return ""
 	}
-	if err := json.Unmarshal(raw, &top); err == nil && len(top.Groups) > 0 {
-		arr, _ := json.Marshal(top.Groups)
-		return arr
-	}
-	var probe any
-	if err := json.Unmarshal(raw, &probe); err != nil {
-		return nil
-	}
-	var found []byte
-	var walk func(node any)
-	walk = func(node any) {
-		if found != nil {
-			return
-		}
-		switch v := node.(type) {
-		case map[string]any:
-			if g, ok := v["groups"].([]any); ok && len(g) > 0 {
-				found, _ = json.Marshal(g)
-				return
-			}
-			for _, child := range v {
-				walk(child)
-			}
-		case []any:
-			for _, child := range v {
-				walk(child)
-			}
+	stub := "#!/bin/sh\nexit 1\n"
+	for _, name := range []string{"open", "xdg-open"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(stub), 0o700); err != nil {
+			os.RemoveAll(dir)
+			return ""
 		}
 	}
-	walk(probe)
-	return found
+	return dir
 }
 
-// agyShortName collapses the report's group names for window labels.
+func envWithGuardPath(dir string) []string {
+	env := os.Environ()
+	for i, kv := range env {
+		if rest, ok := strings.CutPrefix(kv, "PATH="); ok {
+			env[i] = "PATH=" + dir + string(os.PathListSeparator) + rest
+			return env
+		}
+	}
+	return append(env, "PATH="+dir)
+}
+
+type agyEnvelope struct {
+	Status   string `json:"status"`
+	Response string `json:"response"`
+}
+
+// parseAgyCLIQuota reads the CLI's table report. Each row is
+// "<group>\t<window label>\t<remaining%>\t<reset>"; an untouched pool
+// carries the Unix epoch as its reset and means "no reset".
+func parseAgyCLIQuota(raw []byte) []WindowQuota {
+	var env agyEnvelope
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return nil
+	}
+	var windows []WindowQuota
+	for _, row := range strings.Split(env.Response, "\n") {
+		fields := strings.Split(strings.TrimSpace(row), "\t")
+		if len(fields) < 4 {
+			continue
+		}
+		remaining, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(fields[2]), "%"), 64)
+		if err != nil {
+			continue
+		}
+		windows = append(windows, WindowQuota{
+			Label:    agyLabel(fields[0], fields[1]),
+			Percent:  100.0 - remaining,
+			Unit:     "%",
+			ResetsAt: agyResetTime(fields[3]),
+		})
+	}
+	return windows
+}
+
+// agyLabel keeps the labels the old structured report produced
+// ("Gemini weekly", "Claude/GPT 5h", ...).
+func agyLabel(group, window string) string {
+	name := agyShortName(group)
+	switch {
+	case strings.Contains(window, "Weekly"):
+		return name + " weekly"
+	case strings.Contains(window, "Five Hour"):
+		return name + " 5h"
+	default:
+		return name + " " + window
+	}
+}
+
+func agyResetTime(raw string) time.Time {
+	for _, layout := range []string{time.RFC3339, "2006-01-02 15:04 -07:00", "2006-01-02 15:04 -07"} {
+		ts, err := time.Parse(layout, raw)
+		if err != nil {
+			continue
+		}
+		if ts.Year() <= 1970 {
+			return time.Time{}
+		}
+		return ts
+	}
+	return time.Time{}
+}
+
 func agyShortName(name string) string {
 	switch name {
 	case "Gemini Models":
@@ -132,140 +175,20 @@ func agyShortName(name string) string {
 	return name
 }
 
-func parseAgyCLIQuota(raw []byte) []WindowQuota {
-	var groups []struct {
-		Name    string `json:"name"`
-		Buckets []struct {
-			Window            string  `json:"window"`
-			RemainingFraction float64 `json:"remaining_fraction"`
-			ResetTime         string  `json:"reset_time"`
-		} `json:"buckets"`
-	}
-	if err := json.Unmarshal(agyGroups(raw), &groups); err != nil {
-		return nil
-	}
-	var windows []WindowQuota
-	for _, g := range groups {
-		short := agyShortName(g.Name)
-		for _, b := range g.Buckets {
-			var resets time.Time
-			if b.ResetTime != "" {
-				resets, _ = time.Parse(time.RFC3339, b.ResetTime)
-			}
-			windows = append(windows, WindowQuota{
-				Label:    short + " " + b.Window,
-				Percent:  (1.0 - b.RemainingFraction) * 100.0,
-				Unit:     "%",
-				ResetsAt: resets,
-			})
+func isSignOutText(text string) bool {
+	for _, phrase := range []string{"authentication required", "authentication failed", "not signed in", "please log in"} {
+		if strings.Contains(text, phrase) {
+			return true
 		}
 	}
-	return windows
+	return false
 }
 
-func fetchAgySummaryQuota(client *http.Client, quotaURL, tokenURL string, q ProviderQuota) ProviderQuota {
-	tok, err := getAntigravityTokenAt(client, tokenURL)
-	if err != nil {
-		q.Error = err.Error()
-		return q
-	}
-
-	req, err := http.NewRequest("POST", quotaURL, bytes.NewReader([]byte("{}")))
-	if err != nil {
-		q.Error = err.Error()
-		return q
-	}
-	req.Header.Set("Authorization", "Bearer "+tok)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "antigravity")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		q.Error = err.Error()
-		return q
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		q.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)
-		return q
-	}
-
-	var u agyQuotaResp
-	if err := json.NewDecoder(resp.Body).Decode(&u); err != nil {
-		q.Error = err.Error()
-		return q
-	}
-
-	for _, g := range u.Groups {
-		for _, b := range g.Buckets {
-			var resets time.Time
-			if b.ResetTime != "" {
-				resets, _ = time.Parse(time.RFC3339Nano, b.ResetTime)
-			}
-			usedPct := (1.0 - b.RemainingFraction) * 100.0
-			label := b.DisplayName
-			if label == "" {
-				label = b.Window
-			}
-			q.Windows = append(q.Windows, WindowQuota{
-				Label:    label,
-				Percent:  usedPct,
-				Unit:     "%",
-				ResetsAt: resets,
-			})
+func firstLine(text string) string {
+	for _, line := range strings.Split(strings.TrimSpace(text), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
 		}
 	}
-
-	return q
-}
-
-func getAntigravityTokenAt(client *http.Client, tokenURL string) (string, error) {
-	agyMu.Lock()
-	defer agyMu.Unlock()
-
-	if agyToken != "" && time.Now().Before(agyExpiry) {
-		return agyToken, nil
-	}
-
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	tokPath := filepath.Join(home, ".gemini", "antigravity-acp", "acp_token.json")
-	data, err := os.ReadFile(tokPath)
-	if err != nil {
-		return "", fmt.Errorf("read acp_token: %w", err)
-	}
-
-	var at agyTokenFile
-	if err := json.Unmarshal(data, &at); err != nil {
-		return "", fmt.Errorf("parse acp_token: %w", err)
-	}
-
-	form := url.Values{}
-	form.Set("client_id", at.ClientID)
-	form.Set("client_secret", at.ClientSecret)
-	form.Set("refresh_token", at.RefreshToken)
-	form.Set("grant_type", "refresh_token")
-
-	resp, err := client.PostForm(tokenURL, form)
-	if err != nil {
-		return "", fmt.Errorf("refresh google token: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("google refresh HTTP %d", resp.StatusCode)
-	}
-
-	var g googleTokenResp
-	if err := json.NewDecoder(resp.Body).Decode(&g); err != nil {
-		return "", fmt.Errorf("decode token: %w", err)
-	}
-
-	agyToken = g.AccessToken
-	agyExpiry = time.Now().Add(time.Duration(g.ExpiresIn-60) * time.Second)
-	return agyToken, nil
+	return "no output"
 }
