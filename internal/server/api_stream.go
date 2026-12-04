@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/couch-pi/internal/driver"
 	"github.com/EstebanForge/couch-pi/internal/pi"
 )
 
@@ -338,8 +338,8 @@ func (a *app) apiStreamTranscript(w http.ResponseWriter, r *http.Request) {
 		cur := itemFps(items)
 		mem := a.memory.class(r.Context())
 		badges := map[string]string{}
-		if a.hcDrv != nil {
-			badges = a.hcDrv.Badges(r.Context())
+		if a.drv != nil {
+			badges = a.drv.Badges(r.Context())
 		}
 		st := badges[meta.Path]
 		awaiting := a.awaiting.isAwaiting(meta.Path)
@@ -432,7 +432,7 @@ func (a *app) apiStreamSessions(w http.ResponseWriter, r *http.Request) {
 			badges = map[string]string{}
 		}
 		if driven == nil {
-			driven = map[string]hc.DrivenInfo{}
+			driven = map[string]driver.DrivenInfo{}
 		}
 		if awaiting == nil {
 			awaiting = map[string]bool{}
@@ -524,22 +524,22 @@ var (
 	errPromptFail = errors.New("prompt failed")
 )
 
-// stopAgent aborts the hc terminal driving the session.
+// stopAgent aborts the terminal driving the session.
 func (a *app) stopAgent(key string) error {
 	meta, ok := a.idx.Meta(key)
 	if !ok {
 		return errNotFound
 	}
-	if a.hcDrv == nil {
-		return hc.ErrNotDriven
+	if a.drv == nil {
+		return driver.ErrNotDriven
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	target, err := a.hcDrv.TargetForPath(ctx, meta.Path)
+	target, err := a.drv.TargetForPath(ctx, meta.Path)
 	if err != nil {
-		return hc.ErrNotDriven
+		return driver.ErrNotDriven
 	}
-	if err := a.hcDrv.Stop(ctx, target); err != nil {
+	if err := a.drv.Stop(ctx, target); err != nil {
 		a.logger.Error("stop", "err", err)
 		return errStopFail
 	}
@@ -553,17 +553,17 @@ func (a *app) closeWorkspace(key string) error {
 	if !ok {
 		return errNotFound
 	}
-	if a.hcDrv == nil {
-		return hc.ErrNotDriven
+	if a.drv == nil {
+		return driver.ErrNotDriven
 	}
-	// hc's graceful wait wants room before the kill escalation.
+	// Graceful wait wants room before the kill escalation.
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	target, err := a.hcDrv.TargetForPath(ctx, meta.Path)
+	target, err := a.drv.TargetForPath(ctx, meta.Path)
 	if err != nil {
-		return hc.ErrNotDriven
+		return driver.ErrNotDriven
 	}
-	if err := a.hcDrv.Close(ctx, target); err != nil {
+	if err := a.drv.Close(ctx, target); err != nil {
 		return errCloseFail
 	}
 	return nil
@@ -606,7 +606,7 @@ func (a *app) apiPrompt(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "empty"})
 	case errors.Is(err, errNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
-	case errors.Is(err, hc.ErrNotDriven):
+	case errors.Is(err, driver.ErrNotDriven):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "notdriven"})
 	default:
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "failed"})
@@ -623,7 +623,7 @@ func (a *app) writeOutcome(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	case errors.Is(err, errNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
-	case errors.Is(err, hc.ErrNotDriven):
+	case errors.Is(err, driver.ErrNotDriven):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "notdriven"})
 	default:
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "failed"})

@@ -191,7 +191,7 @@ func TestAPIAgentsDeadCoreSpaceCreateAnswers502(t *testing.T) {
 	a, _ := hcDialogApp(t)
 	drv, _ := startHCFake(t, "/x/s1.jsonl")
 	wireHC(a, drv)
-	a.hcDrv = hc.NewDriver(hc.NewAt(filepath.Join(t.TempDir(), "dead.sock")))
+	a.drv = hc.NewDriver(hc.NewAt(filepath.Join(t.TempDir(), "dead.sock")))
 
 	// No spawn waits here: the create must refuse at the space lookup,
 	// before any terminal is started.

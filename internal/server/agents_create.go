@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/couch-pi/internal/driver"
 )
 
 // The home FAB's create flow: pick a folder (or a space), write a
@@ -40,7 +40,7 @@ var inferBudget = 3 * time.Second
 // folder is the folder itself, else the deepest ancestor folder.
 // Duplicates prefer a tabbed space (labels need one), then document
 // order.
-func inferSpace(spaces []hc.Space, dir string) (hc.Space, bool) {
+func inferSpace(spaces []driver.Space, dir string) (driver.Space, bool) {
 	if s, ok := matchSpace(spaces, dir, false); ok {
 		return s, true
 	}
@@ -54,13 +54,13 @@ func inferSpace(spaces []hc.Space, dir string) (hc.Space, bool) {
 // carry a "/" prefix) and folderless spaces never own a local spawn,
 // prefixes compare at separator boundaries, and a deeper folder beats
 // a shallower one regardless of tabs.
-func matchSpace(spaces []hc.Space, dir string, resolve bool) (hc.Space, bool) {
+func matchSpace(spaces []driver.Space, dir string, resolve bool) (driver.Space, bool) {
 	if resolve {
 		if r, err := filepath.EvalSymlinks(dir); err == nil {
 			dir = filepath.Clean(r)
 		}
 	}
-	var best hc.Space
+	var best driver.Space
 	bestFolder := ""
 	found := false
 	for _, s := range spaces {
@@ -121,11 +121,11 @@ type spaceWire struct {
 // home badges. Unnamed spaces fold to their folder basename, the same
 // derived name the app paints.
 func (a *app) apiSpaces(w http.ResponseWriter, r *http.Request) {
-	if a.hcDrv == nil {
+	if a.drv == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "no driver"})
 		return
 	}
-	spaces, err := a.hcDrv.Spaces(r.Context())
+	spaces, err := a.drv.Spaces(r.Context())
 	if err != nil {
 		a.logger.Error("space list failed", slog.String("error", err.Error()))
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "core unreachable"})
@@ -201,7 +201,7 @@ func (a *app) apiAgents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if a.hcDrv == nil {
+	if a.drv == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "no driver"})
 		return
 	}
@@ -261,22 +261,22 @@ var errSpaceDir = errors.New("space must be known and live under home")
 var errSpaceCore = errors.New("space document unreachable")
 
 // spaceByID fetches one space by id from the app document.
-func (a *app) spaceByID(ctx context.Context, id string) (hc.Space, error) {
-	spaces, err := a.hcDrv.Spaces(ctx)
+func (a *app) spaceByID(ctx context.Context, id string) (driver.Space, error) {
+	spaces, err := a.drv.Spaces(ctx)
 	if err != nil {
-		return hc.Space{}, fmt.Errorf("%w: %v", errSpaceCore, err)
+		return driver.Space{}, fmt.Errorf("%w: %v", errSpaceCore, err)
 	}
 	for _, s := range spaces {
 		if s.ID == id {
 			return s, nil
 		}
 	}
-	return hc.Space{}, fmt.Errorf("%w: unknown space", errSpaceDir)
+	return driver.Space{}, fmt.Errorf("%w: unknown space", errSpaceDir)
 }
 
 // spaceByName matches the Quick flow's label against space names
 // (unnamed spaces fold to their folder basename first).
-func spaceByName(spaces []hc.Space, label string) (hc.Space, bool) {
+func spaceByName(spaces []driver.Space, label string) (driver.Space, bool) {
 	for _, s := range spaces {
 		name := s.Name
 		if name == "" {
@@ -286,13 +286,13 @@ func spaceByName(spaces []hc.Space, label string) (hc.Space, bool) {
 			return s, true
 		}
 	}
-	return hc.Space{}, false
+	return driver.Space{}, false
 }
 
 // inferLabels derives the adoption labels from the folder's owning
 // space: exact folder first, else the deepest ancestor (ADR-0013).
 // No owner or a tabless owner degrades to the plain folder spawn.
-func (a *app) inferLabels(spaces []hc.Space, dir string) map[string]string {
+func (a *app) inferLabels(spaces []driver.Space, dir string) map[string]string {
 	s, ok := inferSpace(spaces, dir)
 	if !ok {
 		return nil
@@ -304,10 +304,10 @@ func (a *app) inferLabels(spaces []hc.Space, dir string) map[string]string {
 // spacesSoon fetches the app document once under the inference
 // budget; a failure costs the labels, never the spawn (an explicit
 // space_id keeps its loud lookup).
-func (a *app) spacesSoon(ctx context.Context) []hc.Space {
+func (a *app) spacesSoon(ctx context.Context) []driver.Space {
 	sctx, cancel := context.WithTimeout(ctx, inferBudget)
 	defer cancel()
-	spaces, _ := a.hcDrv.Spaces(sctx)
+	spaces, _ := a.drv.Spaces(sctx)
 	return spaces
 }
 
@@ -315,7 +315,7 @@ func (a *app) spacesSoon(ctx context.Context) []hc.Space {
 // the app's space tree: herdr.space plus the space's first tab. No
 // tab in the doc means no labels: an id the app does not know would
 // spawn a stray unnamed space, and the folder alone is honest.
-func (a *app) spaceLabels(s hc.Space) map[string]string {
+func (a *app) spaceLabels(s driver.Space) map[string]string {
 	if s.FirstTab == "" {
 		return nil
 	}
@@ -427,8 +427,7 @@ func hcSpawnName(label string) string {
 
 // hcNameTaken is the only spawn error worth a rename-and-retry.
 func hcNameTaken(err error) bool {
-	var hcErr *hc.Error
-	return errors.As(err, &hcErr) && hcErr.Data.Kind == "name_taken"
+	return errors.Is(err, driver.ErrNameTaken)
 }
 
 // hcSpawnRetryName keeps the suffix inside the core's 32-char cap.
@@ -447,18 +446,18 @@ func hcSpawnRetryName(label string) string {
 // itself. A name conflict retries once with a suffix.
 func (a *app) createAgentSessionHC(ctx context.Context, label, cwd, prompt string, piArgs []string, labels map[string]string) (string, string, error) {
 	name := hcSpawnName(label)
-	t9, err := a.hcDrv.Spawn(ctx, cwd, name, piArgs, labels)
+	t9, err := a.drv.Spawn(ctx, cwd, name, piArgs, labels)
 	if err != nil && hcNameTaken(err) {
 		name = hcSpawnRetryName(label)
-		t9, err = a.hcDrv.Spawn(ctx, cwd, name, piArgs, labels)
+		t9, err = a.drv.Spawn(ctx, cwd, name, piArgs, labels)
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("hc spawn: %w", err)
+		return "", "", fmt.Errorf("spawn: %w", err)
 	}
 	addr := t9.Address
-	undo := func() { _ = a.hcDrv.Discard(context.Background(), addr) }
+	undo := func() { _ = a.drv.Discard(context.Background(), addr) }
 	if prompt != "" {
-		if err := a.hcDrv.Prompt(ctx, addr, prompt); err != nil {
+		if err := a.drv.Prompt(ctx, addr, prompt); err != nil {
 			undo()
 			return "", "", fmt.Errorf("prompt: %w", err)
 		}
@@ -476,18 +475,18 @@ func (a *app) createAgentSessionHC(ctx context.Context, label, cwd, prompt strin
 // changes and no session discovery is needed.
 func (a *app) resumeSessionHC(ctx context.Context, label, cwd, path, text string, labels map[string]string) (string, error) {
 	name := hcSpawnName(label)
-	t9, err := a.hcDrv.Spawn(ctx, cwd, name, []string{"--session", path}, labels)
+	t9, err := a.drv.Spawn(ctx, cwd, name, []string{"--session", path}, labels)
 	if err != nil && hcNameTaken(err) {
 		name = hcSpawnRetryName(label)
-		t9, err = a.hcDrv.Spawn(ctx, cwd, name, []string{"--session", path}, labels)
+		t9, err = a.drv.Spawn(ctx, cwd, name, []string{"--session", path}, labels)
 	}
 	if err != nil {
-		return "", fmt.Errorf("hc spawn: %w", err)
+		return "", fmt.Errorf("spawn: %w", err)
 	}
 	addr := t9.Address
 	if text != "" {
-		if err := a.hcDrv.Prompt(ctx, addr, text); err != nil {
-			_ = a.hcDrv.Discard(context.Background(), addr)
+		if err := a.drv.Prompt(ctx, addr, text); err != nil {
+			_ = a.drv.Discard(context.Background(), addr)
 			return "", fmt.Errorf("prompt: %w", err)
 		}
 	}
@@ -514,13 +513,13 @@ func (a *app) apiSessionResume(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
 		return
 	}
-	if a.hcDrv == nil {
+	if a.drv == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "no driver"})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), a.createBudget())
 	defer cancel()
-	if _, err := a.hcDrv.TargetForPath(ctx, meta.Path); err == nil {
+	if _, err := a.drv.TargetForPath(ctx, meta.Path); err == nil {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "running"})
 		return
 	}
@@ -556,7 +555,7 @@ func (a *app) apiSessionResume(w http.ResponseWriter, r *http.Request) {
 func (a *app) sessionAppearedHC(ctx context.Context, addr string, d time.Duration) bool {
 	deadline := time.Now().Add(d)
 	for {
-		if p, ok := a.hcDrv.SessionLabel(addr); ok {
+		if p, ok := a.drv.SessionLabel(addr); ok {
 			if _, err := os.Stat(p); err == nil {
 				return true
 			}
@@ -579,7 +578,7 @@ func (a *app) sessionAppearedHC(ctx context.Context, addr string, d time.Duratio
 func (a *app) sessionKeyForAddrHC(ctx context.Context, addr string, undo func()) (string, error) {
 	deadline := time.Now().Add(a.createBudget() - 5*time.Second)
 	for {
-		if p, ok := a.hcDrv.SessionLabel(addr); ok {
+		if p, ok := a.drv.SessionLabel(addr); ok {
 			return strings.TrimSuffix(filepath.Base(p), ".jsonl"), nil
 		}
 		if time.Now().After(deadline) {
@@ -596,7 +595,7 @@ func (a *app) sessionKeyForAddrHC(ctx context.Context, addr string, undo func())
 }
 
 // ensureTurnStartedHC nudges a soft-failed first prompt off-request:
-// hc's Send always appends Enter, so a lost submit means the draft
+// Send always appends Enter, so a lost submit means the draft
 // sits un-submitted and pressing enter again is the only safe nudge.
 func (a *app) ensureTurnStartedHC(ctx context.Context, addr, prompt string) {
 	collapse := strings.Join(strings.Fields(prompt), " ")
@@ -609,11 +608,11 @@ func (a *app) ensureTurnStartedHC(ctx context.Context, addr, prompt string) {
 			return
 		}
 		plain := ""
-		if read, err := a.hcDrv.PaneRead(ctx, addr, "detection", 10); err == nil {
+		if read, err := a.drv.PaneRead(ctx, addr, "detection", 10); err == nil {
 			plain = strings.Join(strings.Fields(read.Text), " ")
 		}
 		if strings.Contains(plain, frag) {
-			if err := a.hcDrv.PressKeys(ctx, addr, []string{"enter"}); err != nil {
+			if err := a.drv.PressKeys(ctx, addr, []string{"enter"}); err != nil {
 				a.logger.Warn("prompt submit failed", slog.String("error", err.Error()))
 				return
 			}

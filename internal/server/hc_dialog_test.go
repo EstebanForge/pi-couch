@@ -413,7 +413,7 @@ func hcDialogApp(t *testing.T) (*app, string) {
 // wireHC points the app at the fake-backed driver, mirroring Run's
 // wiring.
 func wireHC(a *app, drv *hc.Driver) {
-	a.hcDrv = drv
+	a.drv = drv
 	a.awaiting = newAwaitingDetector(drv, time.Hour)
 }
 
@@ -453,7 +453,7 @@ func TestHCDialogAnswerYes(t *testing.T) {
 	drv, fake := startHCFake(t, sessPath, confirmPaint("Allow push?"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "real", Kind: "confirm", Title: "Allow push?"})
@@ -473,7 +473,7 @@ func TestHCDialogAnswerEscape(t *testing.T) {
 	drv, fake := startHCFake(t, sessPath, confirmPaint("Allow push?"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "real", Kind: "confirm", Title: "Allow push?"})
@@ -498,7 +498,7 @@ func TestHCDialogAnswerEditorAcceptSendsEnter(t *testing.T) {
 	drv, fake := startHCFake(t, sessPath, editorPaint("feat: x\n\nbody line\n"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "d9", Kind: "editor", Title: "Commit staged changes with this message?"})
@@ -526,7 +526,7 @@ func TestHCDialogAnswerEditorTypeRewritesAndSubmits(t *testing.T) {
 		editorPaint("feat: new\n"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "d9", Kind: "editor", Title: "Commit staged changes with this message?"})
@@ -564,7 +564,7 @@ func TestHCDialogAnswerEditorTypeRefusesAnUnmovedScreen(t *testing.T) {
 	drv, fake := startHCFake(t, sessPath, editorPaint("feat: old\n"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "d9", Kind: "editor", Title: "Commit staged changes with this message?"})
@@ -596,7 +596,7 @@ func TestHCDialogAnswerEditorTypeRefusesScrolled(t *testing.T) {
 	drv, fake := startHCFake(t, sessPath, paint)
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "d9", Kind: "editor", Title: "Commit staged changes with this message?"})
@@ -624,7 +624,7 @@ func TestHCDialogAnswerEditorTypeWasProofRefusesABufferSwap(t *testing.T) {
 		editorPaint("feat: current\n"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "d9", Kind: "editor", Title: "Commit staged changes with this message?"})
@@ -654,7 +654,7 @@ func TestHCDialogAnswerEditorTypeAbandonsWhenDialogGoes(t *testing.T) {
 		confirmPaint("Really quit?"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "d9", Kind: "editor", Title: "Commit staged changes with this message?"})
@@ -680,7 +680,7 @@ func TestHCDialogAnswerEditorTypeRefusesTooLong(t *testing.T) {
 	drv, fake := startHCFake(t, sessPath, editorPaint(strings.Repeat("line\n", 65)))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "d9", Kind: "editor", Title: "Commit staged changes with this message?"})
@@ -704,7 +704,7 @@ func TestHCDialogAnswerEditorRefusesABufferSwap(t *testing.T) {
 	drv, fake := startHCFake(t, sessPath, editorPaint("feat: y\n\nreplaced body\n"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "d9", Kind: "editor", Title: "Commit staged changes with this message?"})
@@ -731,7 +731,7 @@ func TestHCDialogAnswerEditorScrolledAcceptsTitleOnly(t *testing.T) {
 	drv, fake := startHCFake(t, sessPath, paint)
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "d9", Kind: "editor", Title: "Commit staged changes with this message?"})
@@ -755,7 +755,7 @@ func TestHCDialogAnswerOptionWalksTheCursor(t *testing.T) {
 	drv, fake := startHCFake(t, sessPath, red, blue)
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	plantBridge(t, a, sessPath, BridgeDialog{ID: "sel", Kind: "select", Title: "Pick one"})
@@ -786,7 +786,7 @@ func TestHCAwaitingDetectorReadsTheScreen(t *testing.T) {
 	drv, _ := startHCFake(t, sessPath, confirmPaint("Allow push?"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/couch-pi/internal/driver"
 	"github.com/EstebanForge/couch-pi/internal/store"
 )
 
@@ -59,16 +59,20 @@ func (a *app) apiSendAll(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
-	target, err := a.hcDrv.TargetForPath(ctx, meta.Path)
+	if a.drv == nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "notdriven"})
+		return
+	}
+	target, err := a.drv.TargetForPath(ctx, meta.Path)
 	if err != nil {
-		if errors.Is(err, hc.ErrNotDriven) || errors.Is(err, hc.ErrUnsynced) {
+		if errors.Is(err, driver.ErrNotDriven) || errors.Is(err, driver.ErrUnsynced) {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "notdriven"})
 		} else {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "target"})
 		}
 		return
 	}
-	if err := a.hcDrv.Prompt(ctx, target, b.String()); err != nil {
+	if err := a.drv.Prompt(ctx, target, b.String()); err != nil {
 		slog.Error("send comments prompt", "err", err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "prompt"})
 		return

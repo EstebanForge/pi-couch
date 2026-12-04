@@ -13,7 +13,7 @@ func TestCloseSessionSendsCtrlD(t *testing.T) {
 	drv, f := startHCFake(t, sessPath, confirmPaint("Allow?"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(t.Context(), sessPath)
+		_, err := a.drv.TargetForPath(t.Context(), sessPath)
 		return err == nil
 	})
 	_ = sessPath

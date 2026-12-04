@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/couch-pi/internal/driver"
 	"github.com/EstebanForge/couch-pi/internal/pi"
 )
 
@@ -44,13 +44,13 @@ func (a *app) apiRewind(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
 		return
 	}
-	if a.hcDrv == nil {
+	if a.drv == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "no driver"})
 		return
 	}
 	// Rewinding under a live turn would fork mid-stream: pi refuses it,
 	// and the honest answer is the same busy the composer already shows.
-	badges, _ := a.hcDrv.DriveStatus(r.Context())
+	badges, _ := a.drv.DriveStatus(r.Context())
 	switch badges[meta.Path] {
 	case "working", "blocked":
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "busy"})
@@ -99,11 +99,11 @@ func (a *app) apiRewind(w http.ResponseWriter, r *http.Request) {
 	dispatchErr := func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
-		target, err := a.hcDrv.TargetForPath(ctx, meta.Path)
+		target, err := a.drv.TargetForPath(ctx, meta.Path)
 		if err != nil {
-			return hc.ErrNotDriven
+			return driver.ErrNotDriven
 		}
-		if err := a.hcDrv.Prompt(ctx, target, "/couchpi-rewind "+p.entryID); err != nil {
+		if err := a.drv.Prompt(ctx, target, "/couchpi-rewind "+p.entryID); err != nil {
 			return errPromptFail
 		}
 		return nil
@@ -115,7 +115,7 @@ func (a *app) apiRewind(w http.ResponseWriter, r *http.Request) {
 		}
 		a.rewindMu.Unlock()
 		switch {
-		case errors.Is(dispatchErr, hc.ErrNotDriven):
+		case errors.Is(dispatchErr, driver.ErrNotDriven):
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "notdriven"})
 		case errors.Is(dispatchErr, errNotFound):
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
@@ -135,8 +135,8 @@ func (a *app) apiRewind(w http.ResponseWriter, r *http.Request) {
 			// typed prompt would append to it. One ctrl+c clears the buffer;
 			// exiting pi needs two presses.
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			if target, err := a.hcDrv.TargetForPath(ctx, meta.Path); err == nil {
-				if err := a.hcDrv.PressKeys(ctx, target, []string{"ctrl+c"}); err != nil {
+			if target, err := a.drv.TargetForPath(ctx, meta.Path); err == nil {
+				if err := a.drv.PressKeys(ctx, target, []string{"ctrl+c"}); err != nil {
 					a.logger.Warn("rewind clear", "err", err)
 				}
 			}

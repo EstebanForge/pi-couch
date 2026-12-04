@@ -45,7 +45,7 @@ func TestDialogAnswerMemoDedupesDoubleTap(t *testing.T) {
 	drv, f := startHCFake(t, sessPath, confirm, confirm, confirm)
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(t.Context(), sessPath)
+		_, err := a.drv.TargetForPath(t.Context(), sessPath)
 		return err == nil
 	})
 	bridgeReal(t, a, sessPath)
@@ -72,7 +72,7 @@ func TestDialogAnswerMemoReleasesOnSendFailure(t *testing.T) {
 	drv, f := startHCFake(t, sessPath, confirm, confirm, confirm, confirm)
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(t.Context(), sessPath)
+		_, err := a.drv.TargetForPath(t.Context(), sessPath)
 		return err == nil
 	})
 	bridgeReal(t, a, sessPath)
@@ -98,7 +98,7 @@ func TestDialogAnswerMemoAllowsRePresentedDialog(t *testing.T) {
 	drv, f := startHCFake(t, sessPath, confirm, confirm, confirm, confirm, confirm)
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(t.Context(), sessPath)
+		_, err := a.drv.TargetForPath(t.Context(), sessPath)
 		return err == nil
 	})
 	bridgeReal(t, a, sessPath)

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/EstebanForge/couch-pi/internal/driver"
 )
 
 // appDocName is the document the herdr desktop app keeps per machine:
@@ -13,33 +15,8 @@ import (
 // here could clobber the app's own edits.
 const appDocName = "herdr-app"
 
-// Space is one space from the herdr-app document. Name is empty while
-// nobody named it; the app derives such names from the folder, so
-// callers fold to the folder basename for display.
-type Space struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Folder string `json:"folder"`
-	// PinFolder is the folder from the space's own space-pin block in
-	// its tabs. The app maintains the pin when a space is re-pointed,
-	// while the folder field drifts (live doc, 2026-11-19), so Dir()
-	// prefers the pin.
-	PinFolder string `json:"-"`
-	// FirstTab is the id of the doc's first tab in this space: the
-	// herdr.tab adoption target for a phone spawn. Empty when the doc
-	// lists no tab, and callers then spawn without labels rather than
-	// guess an id the app does not know.
-	FirstTab string `json:"-"`
-}
-
-// Dir is the folder this space owns: the pin folder when the doc
-// carries the space's own pin, else the folder field.
-func (s Space) Dir() string {
-	if s.PinFolder != "" {
-		return s.PinFolder
-	}
-	return s.Folder
-}
+// Space is one space from the herdr-app document.
+type Space = driver.Space
 
 // docTab is the slice of a doc tab Couch Pi needs.
 type docTab struct {

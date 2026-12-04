@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/EstebanForge/couch-pi/internal/driver"
 )
 
 // Wire frame kinds (herdr-core wire.rs).
@@ -103,7 +105,7 @@ func (c *Client) helloFramed(ctx context.Context, conn net.Conn) error {
 // ErrNoAutomaticInput marks a core whose attach reply lacks
 // automatic_input: kind-6 frames would be dropped silently, so callers
 // get a permanent refusal instead of a fake success.
-var ErrNoAutomaticInput = errors.New("hc: attach has no automatic_input")
+var ErrNoAutomaticInput = driver.ErrNoAutomaticInput
 
 func (c *Client) Write(ctx context.Context, addr string, data []byte) error {
 	conn, err := c.dial(ctx)
@@ -344,6 +346,35 @@ func encodeFrame(channel uint32, kind byte, payload []byte) []byte {
 
 // Attach wraps the client's framed attach as an observe viewer: the
 // phone only reads; input rides keys and the writer attach (ADR-0012).
-func (d *Driver) Attach(ctx context.Context, addr string, cols, rows int) (*AttachStream, error) {
-	return d.c.Attach(ctx, addr, cols, rows, true)
+func (d *Driver) Attach(ctx context.Context, addr string, cols, rows int) (driver.TerminalStream, error) {
+	s, err := d.c.Attach(ctx, addr, cols, rows, true)
+	if err != nil {
+		var hcErr *Error
+		if errors.As(err, &hcErr) && hcErr.Data.Kind == "finished" {
+			return nil, fmt.Errorf("%w: %w", driver.ErrTerminalFinished, err)
+		}
+		return nil, err
+	}
+	return newAttachStreamAdapter(s), nil
 }
+
+type attachStreamAdapter struct {
+	s      *AttachStream
+	frames chan []byte
+}
+
+func newAttachStreamAdapter(s *AttachStream) *attachStreamAdapter {
+	a := &attachStreamAdapter{s: s, frames: make(chan []byte, 64)}
+	go func() {
+		defer close(a.frames)
+		for f := range s.Frames() {
+			a.frames <- f.Bytes
+		}
+	}()
+	return a
+}
+
+func (a *attachStreamAdapter) Cols() int             { return a.s.Cols }
+func (a *attachStreamAdapter) Rows() int             { return a.s.Rows }
+func (a *attachStreamAdapter) Frames() <-chan []byte { return a.frames }
+func (a *attachStreamAdapter) Close() error          { a.s.Close(); return nil }

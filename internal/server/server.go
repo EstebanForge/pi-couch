@@ -3,6 +3,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -21,7 +22,7 @@ import (
 	"time"
 
 	"github.com/EstebanForge/couch-pi/internal/config"
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/couch-pi/internal/driver"
 	"github.com/EstebanForge/couch-pi/internal/pi"
 	"github.com/EstebanForge/couch-pi/internal/push"
 	"github.com/EstebanForge/couch-pi/internal/quotas"
@@ -41,8 +42,9 @@ const changesPoll = 3 * time.Second
 type app struct {
 	logger        *slog.Logger
 	idx           *pi.Index
-	hcDrv         *hc.Driver  // the hc session map: status quad, commands, attach
-	watcher       *pi.Watcher // nil: heartbeat-only updates
+	drv           driver.Driver // active multiplexer driver (hc or rex)
+	driverName    string        // "hc" or "rex"
+	watcher       *pi.Watcher   // nil: heartbeat-only updates
 	st            *store.Store
 	pusher        *push.Sender
 	vapidPublic   string
@@ -68,12 +70,12 @@ type app struct {
 	systemMetrics systemMetricsSampler       // host CPU and RAM samples for the quotas screen
 }
 
-// Run wires the HTTP surface around the hc driver (ADR-0011: the only
-// driver). A nil driver serves sessions without status, prompts or
-// terminals.
-func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.Index, drv *hc.Driver, w *pi.Watcher, st *store.Store, pusher *push.Sender) error {
+// Run wires the HTTP surface around the active multiplexer driver
+// (hc or rex). A nil driver serves sessions without status, prompts
+// or terminals.
+func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.Index, drv driver.Driver, w *pi.Watcher, st *store.Store, pusher *push.Sender) error {
 	home, _ := os.UserHomeDir()
-	a := &app{logger: logger, idx: idx, hcDrv: drv, watcher: w, st: st, pusher: pusher, allowedOrigin: cfg.Origin, accessToken: cfg.AccessToken, uploadDir: cfg.UploadsDir, home: home, answered: newDialogMemos(), models: newModelsCache(filepath.Join(st.Dir(), "models.json")), memory: newMemoryProbe(cfg.MemoryURL, cfg.MemorySecret), dialogLatch: map[string]*dialogWire{}, quotas: quotas.NewService(), systemMetrics: newSystemMetricsSampler()}
+	a := &app{logger: logger, idx: idx, drv: drv, driverName: cmp.Or(cfg.Driver, "hc"), watcher: w, st: st, pusher: pusher, allowedOrigin: cfg.Origin, accessToken: cfg.AccessToken, uploadDir: cfg.UploadsDir, home: home, answered: newDialogMemos(), models: newModelsCache(filepath.Join(st.Dir(), "models.json")), memory: newMemoryProbe(cfg.MemoryURL, cfg.MemorySecret), dialogLatch: map[string]*dialogWire{}, quotas: quotas.NewService(), systemMetrics: newSystemMetricsSampler()}
 	if drv != nil {
 		// The driver's labeled terminals are the detector's agent source:
 		// one events subscription feeds the status quad and the dialog
@@ -259,7 +261,7 @@ type sessionsWire struct {
 	Badges map[string]string `json:"badges"`
 	// Driven carries the live driver state per session path: status
 	// and pane title, empty for undriven sessions.
-	Driven map[string]hc.DrivenInfo `json:"driven"`
+	Driven map[string]driver.DrivenInfo `json:"driven"`
 	// Awaiting marks sessions whose agent sits in a blocking pi dialog
 	// (write review, questionnaire). Keyed by session path like badges.
 	Awaiting map[string]bool `json:"awaiting"`
@@ -321,20 +323,20 @@ func (a *app) apiSessions(w http.ResponseWriter, r *http.Request) {
 		badges = map[string]string{}
 	}
 	if driven == nil {
-		driven = map[string]hc.DrivenInfo{}
+		driven = map[string]driver.DrivenInfo{}
 	}
 	writeJSON(w, http.StatusOK, sessionsWire{Sessions: sessions, Total: total, Badges: badges, Driven: driven, Awaiting: awaiting})
 }
 
-func (a *app) snapshot(r *http.Request) ([]pi.SessionMeta, map[string]string, map[string]hc.DrivenInfo, map[string]bool) {
+func (a *app) snapshot(r *http.Request) ([]pi.SessionMeta, map[string]string, map[string]driver.DrivenInfo, map[string]bool) {
 	sessions, err := a.idx.List()
 	if err != nil {
 		a.logger.Error("session list", "err", err)
 		sessions = nil
 	}
-	badges, driven := map[string]string{}, map[string]hc.DrivenInfo{}
-	if a.hcDrv != nil {
-		badges, driven = a.hcDrv.DriveStatus(r.Context())
+	badges, driven := map[string]string{}, map[string]driver.DrivenInfo{}
+	if a.drv != nil {
+		badges, driven = a.drv.DriveStatus(r.Context())
 	}
 	return sessions, badges, driven, a.awaiting.snapshot()
 }
@@ -350,18 +352,18 @@ func (a *app) promptAgent(key, text string) error {
 	if !ok {
 		return errNotFound
 	}
-	// hc's send pipeline paces itself (quiet, settle, first-paint
+	// The send pipeline paces itself (quiet, settle, first-paint
 	// retry), so the ceiling is generous.
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	if a.hcDrv == nil {
-		return hc.ErrNotDriven
+	if a.drv == nil {
+		return driver.ErrNotDriven
 	}
-	target, err := a.hcDrv.TargetForPath(ctx, meta.Path)
+	target, err := a.drv.TargetForPath(ctx, meta.Path)
 	if err != nil {
-		return hc.ErrNotDriven
+		return driver.ErrNotDriven
 	}
-	if err := a.hcDrv.Prompt(ctx, target, text); err != nil {
+	if err := a.drv.Prompt(ctx, target, text); err != nil {
 		a.logger.Error("prompt", "err", err)
 		return errPromptFail
 	}

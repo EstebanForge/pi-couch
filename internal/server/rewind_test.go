@@ -24,7 +24,7 @@ func rewindFixture(t *testing.T, twoTurns bool) (*app, string, http.Handler, *hc
 	drv, f := startHCFake(t, sessPath, confirmPaint("Allow?"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(t.Context(), sessPath)
+		_, err := a.drv.TargetForPath(t.Context(), sessPath)
 		return err == nil
 	})
 	// The rewind busy gate reads the driver badges; pi parked idle is
@@ -40,7 +40,7 @@ func rewindFixture(t *testing.T, twoTurns bool) (*app, string, http.Handler, *hc
 		"reported": true,
 	})
 	waitForHC(t, func() bool {
-		badges, _ := a.hcDrv.DriveStatus(t.Context())
+		badges, _ := a.drv.DriveStatus(t.Context())
 		return badges[sessPath] == "idle"
 	})
 	if twoTurns {
@@ -134,7 +134,7 @@ func TestRewindRefusesABusySession(t *testing.T) {
 	// Same event race as the fixture: wait until the driver consumed
 	// working, or the POST could read idle and dispatch.
 	waitForHC(t, func() bool {
-		badges, _ := a.hcDrv.DriveStatus(t.Context())
+		badges, _ := a.drv.DriveStatus(t.Context())
 		return badges[sessPath] == "working"
 	})
 
@@ -224,7 +224,7 @@ func TestRewindDispatchFailureLeavesNoPending(t *testing.T) {
 	a, _, h, _ := rewindFixture(t, false)
 	// A driver that can never sync makes TargetForPath fail (not
 	// driven), so the dispatch dies before any wait.
-	a.hcDrv = hc.NewDriver(hc.NewAt(filepath.Join(t.TempDir(), "dead.sock")))
+	a.drv = hc.NewDriver(hc.NewAt(filepath.Join(t.TempDir(), "dead.sock")))
 
 	rec := rewindPost(t, h, "s1", `{"seq":0}`)
 	if rec.Code != http.StatusConflict {

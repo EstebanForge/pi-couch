@@ -88,7 +88,7 @@ func cardHCApp(t *testing.T, bridge BridgeDialog, paints ...string) (*app, *hcFa
 	drv, f := startHCFake(t, sessPath, paints...)
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), sessPath)
+		_, err := a.drv.TargetForPath(context.Background(), sessPath)
 		return err == nil
 	})
 	a.awaiting.tick(context.Background())

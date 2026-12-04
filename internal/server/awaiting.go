@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/couch-pi/internal/driver"
 )
 
 // The awareness slice: while pi sits in a blocking extension dialog
@@ -23,8 +23,8 @@ import (
 // pi shows one dialog at a time, so a single pattern hit is enough.
 
 type paneSource interface {
-	Agents(ctx context.Context) ([]hc.Agent, error)
-	PaneRead(ctx context.Context, paneID, source string, lines int) (hc.PaneRead, error)
+	Agents(ctx context.Context) ([]driver.Agent, error)
+	PaneRead(ctx context.Context, paneID, source string, lines int) (driver.PaneRead, error)
 }
 
 var (

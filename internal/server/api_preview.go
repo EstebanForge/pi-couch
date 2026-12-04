@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/couch-pi/internal/driver"
 )
 
 // previewConvLines is how many user/assistant texts the preview keeps:
@@ -56,9 +56,9 @@ func (a *app) apiSessionPreview(w http.ResponseWriter, r *http.Request) {
 	for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
 		lines[i], lines[j] = lines[j], lines[i]
 	}
-	badges, _ := map[string]string{}, map[string]hc.DrivenInfo{}
-	if a.hcDrv != nil {
-		badges, _ = a.hcDrv.DriveStatus(r.Context())
+	badges, _ := map[string]string{}, map[string]driver.DrivenInfo{}
+	if a.drv != nil {
+		badges, _ = a.drv.DriveStatus(r.Context())
 	}
 	status := badges[meta.Path]
 	if status == "" {

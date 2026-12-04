@@ -236,7 +236,7 @@ func hcStreamApp(t *testing.T) (*app, *hcStreamFake) {
 	a := &app{
 		logger:      testLogger(),
 		idx:         pi.NewIndex(root),
-		hcDrv:       drv,
+		drv:         drv,
 		bridge:      map[string]bridgeEntry{},
 		answered:    newDialogMemos(),
 		models:      newModelsCache(t.TempDir()),

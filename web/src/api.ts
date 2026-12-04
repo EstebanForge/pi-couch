@@ -175,10 +175,10 @@ export async function getSessions(limit?: number, q?: string): Promise<SessionsS
 	return (await res.json()) as SessionsSnapshot;
 }
 
-export async function getVersion(): Promise<{ version: string; home: string }> {
+export async function getVersion(): Promise<{ version: string; home: string; driver?: string }> {
 	const res = await fetch("/api/version");
 	if (!res.ok) throw new Error(`version ${res.status}`);
-	return (await res.json()) as { version: string; home: string };
+	return (await res.json()) as { version: string; home: string; driver?: string };
 }
 
 // Server home, fetched once; path tildify needs it.
@@ -188,6 +188,15 @@ export function getHome(): Promise<string> {
 		.then((v) => v.home)
 		.catch(() => "");
 	return homePromise;
+}
+
+// Active multiplexer driver ("hc" or "rex"), fetched once.
+let driverPromise: Promise<string> | undefined;
+export function getDriver(): Promise<string> {
+	driverPromise ??= getVersion()
+		.then((v) => v.driver || "hc")
+		.catch(() => "hc");
+	return driverPromise;
 }
 
 // --- new agent: folder picker and create ---

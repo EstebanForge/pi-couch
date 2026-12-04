@@ -42,13 +42,15 @@ type Config struct {
 	// Check GitHub for a newer release once a day and self-update the
 	// running binary. True by default; set false to pin a version.
 	AutoUpdate bool `toml:"auto_update"`
-	// The engine is hc only (ADR-0011). The key stays parseable so an
-	// old file fails loud instead of silent: "herdr" refuses to start
-	// with a migration hint, "hc" is a no-op.
+	// Multiplexer driver: "hc" (default) or "rex" (ADR-0014).
+	// "herdr" still refuses to start with a migration hint (ADR-0011).
 	Driver string `toml:"driver"`
 	// Override the hc socket path. Empty uses HC_SOCKET, else
 	// $XDG_RUNTIME_DIR/herdr-core/<HC_SESSION|default>.sock, like hc itself.
 	HCSocket string `toml:"hc_socket"`
+	// Override the rex socket path. Empty uses REX_SOCKET, else
+	// $XDG_RUNTIME_DIR/rex/server.sock.
+	RexSocket string `toml:"rex_socket"`
 }
 
 // Defaults returns the config used when the file is absent or a key is
@@ -117,7 +119,7 @@ func Load() (Config, error) {
 // a migration hint instead of silently running hc.
 func validateDriver(path, driver string) error {
 	switch driver {
-	case "", "hc":
+	case "", "hc", "rex":
 		return nil
 	case "herdr":
 		return fmt.Errorf("%s: driver = %q was removed (ADR-0011); delete the key to use hc", path, driver)

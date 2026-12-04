@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/couch-pi/internal/driver"
 )
 
 // apiDialogAnswer answers a pi dialog from the phone. Confirm kinds
@@ -118,13 +118,13 @@ func (a *app) apiDialogAnswer(w http.ResponseWriter, r *http.Request) {
 func (a *app) answerDispatch(w http.ResponseWriter, r *http.Request, answer, text, was, path, expectID, expectTitle string) (bool, bool) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	drv := a.hcDrv
+	drv := a.drv
 	if drv == nil {
 		// No driver: nothing can be verified or sent; refuse in-band.
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "changed"})
 		return false, false
 	}
-	addr, err := a.hcDrv.TargetForPath(ctx, path)
+	addr, err := drv.TargetForPath(ctx, path)
 	if err != nil {
 		a.logger.Warn("dialog answer refused", "cause", "target unresolved", "session", path, "err", err.Error())
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "changed"})
@@ -266,7 +266,7 @@ func toggleOption(m *piDialog, want string) (piDialogOption, bool) {
 // answerSend pushes one text-or-keys step and reports. Key presses and
 // forced sends keep the bar on failure (502), the one refusal the
 // client retries.
-func (a *app) answerSend(w http.ResponseWriter, ctx context.Context, drv *hc.Driver, addr, text string, keys []string) bool {
+func (a *app) answerSend(w http.ResponseWriter, ctx context.Context, drv driver.Driver, addr, text string, keys []string) bool {
 	var err error
 	if text != "" {
 		err = drv.TypeText(ctx, addr, text)
@@ -286,7 +286,7 @@ func (a *app) answerSend(w http.ResponseWriter, ctx context.Context, drv *hc.Dri
 // appends the Enter, which inputs take as submit); an editor goes to
 // editorRewrite. The post-send echo check only logs - the answer
 // already went out.
-func (a *app) answerFreeText(w http.ResponseWriter, ctx context.Context, drv *hc.Driver, addr, sessionPath, text, was string) (bool, bool) {
+func (a *app) answerFreeText(w http.ResponseWriter, ctx context.Context, drv driver.Driver, addr, sessionPath, text, was string) (bool, bool) {
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request"})
@@ -363,7 +363,7 @@ func (a *app) answerFreeText(w http.ResponseWriter, ctx context.Context, drv *hc
 // rewritten unseen. The dialog is re-read mid-loop and before the
 // paste so a dialog dismissed mid-rewrite cannot leave its clears
 // and paste in pi's main prompt editor.
-func (a *app) editorRewrite(w http.ResponseWriter, ctx context.Context, drv *hc.Driver, addr, sessionPath string, m *piDialog, text, was string) (bool, bool) {
+func (a *app) editorRewrite(w http.ResponseWriter, ctx context.Context, drv driver.Driver, addr, sessionPath string, m *piDialog, text, was string) (bool, bool) {
 	if m.Scrolled {
 		a.logger.Warn("dialog answer refused", "cause", "scrolled editor", "session", sessionPath)
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "changed"})
@@ -471,7 +471,7 @@ loop:
 	return a.answerSend(w, ctx, drv, addr, "", []string{"enter"}), true
 }
 
-func (a *app) answerToggle(w http.ResponseWriter, ctx context.Context, drv *hc.Driver, addr, want string) bool {
+func (a *app) answerToggle(w http.ResponseWriter, ctx context.Context, drv driver.Driver, addr, want string) bool {
 	// The option walk with submit=false is the toggle: aim, space, and
 	// no auto-submit; the dispatch stillUp gate bounds drift.
 	return a.answerOption(w, ctx, drv, addr, want, false)
@@ -479,7 +479,7 @@ func (a *app) answerToggle(w http.ResponseWriter, ctx context.Context, drv *hc.D
 
 // answerOption walks pi's dialog cursor to the option and confirms it,
 // settle-verified: re-read, aim, verify the cursor, then fire.
-func (a *app) answerOption(w http.ResponseWriter, ctx context.Context, drv *hc.Driver, addr, want string, submit bool) bool {
+func (a *app) answerOption(w http.ResponseWriter, ctx context.Context, drv driver.Driver, addr, want string, submit bool) bool {
 	var m *piDialog
 	target := -1
 	for attempt := 0; attempt < 3; attempt++ {
@@ -567,7 +567,7 @@ func (a *app) answerOption(w http.ResponseWriter, ctx context.Context, drv *hc.D
 // ends on a "Ready to submit your answers?" review screen whose first
 // row is "Submit answers" - answering the last question only parks
 // there, and an unsubmitted questionnaire records a decline.
-func (a *app) maybeAutoSubmit(_ http.ResponseWriter, ctx context.Context, drv *hc.Driver, addr string) {
+func (a *app) maybeAutoSubmit(_ http.ResponseWriter, ctx context.Context, drv driver.Driver, addr string) {
 	for attempt := 0; attempt < 4; attempt++ {
 		screen, err := drv.ReadScreen(ctx, addr, 60)
 		if err != nil {

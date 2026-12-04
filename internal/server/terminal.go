@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/couch-pi/internal/driver"
 )
 
 func (a *app) streamTerminal(w http.ResponseWriter, r *http.Request) {
@@ -19,7 +19,7 @@ func (a *app) streamTerminal(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if a.hcDrv == nil {
+	if a.drv == nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -28,12 +28,12 @@ func (a *app) streamTerminal(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 
 	ctx := r.Context()
-	target, err := a.hcDrv.TargetForPath(ctx, meta.Path)
+	target, err := a.drv.TargetForPath(ctx, meta.Path)
 	if err != nil {
 		// A resync is temporary: reconnect, never declare the session
 		// gone while the core is reseeding.
 		event := "gone"
-		if errors.Is(err, hc.ErrUnsynced) {
+		if errors.Is(err, driver.ErrUnsynced) {
 			event = "reset"
 		}
 		writeSSE(w, event, "{}")
@@ -42,7 +42,7 @@ func (a *app) streamTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cols, rows := terminalDims(r)
-	a.streamTerminalHC(w, r, target, cols, rows)
+	a.streamTerminalAttach(w, r, target, cols, rows)
 }
 
 // terminalDims reads the viewer's xterm fit size so the attach frames
@@ -98,21 +98,21 @@ func (a *app) terminalInput(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "control characters are not supported", http.StatusBadRequest)
 		return
 	}
-	if a.hcDrv == nil {
+	if a.drv == nil {
 		http.Error(w, "no driver", http.StatusServiceUnavailable)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	target, err := a.hcDrv.TargetForPath(ctx, meta.Path)
+	target, err := a.drv.TargetForPath(ctx, meta.Path)
 	if err != nil {
 		http.Error(w, "no driver", http.StatusConflict)
 		return
 	}
 	if in.Text != "" {
-		if err := a.hcDrv.Write(ctx, target, []byte(in.Text)); err != nil {
-			a.logger.Error("hc terminal write", "err", err)
-			if errors.Is(err, hc.ErrNoAutomaticInput) {
+		if err := a.drv.Write(ctx, target, []byte(in.Text)); err != nil {
+			a.logger.Error("terminal write", "err", err)
+			if errors.Is(err, driver.ErrNoAutomaticInput) {
 				// Permanent: this core will never take paste bytes.
 				http.Error(w, "paste unsupported", http.StatusNotImplemented)
 			} else {
@@ -124,8 +124,8 @@ func (a *app) terminalInput(w http.ResponseWriter, r *http.Request) {
 	// Keys ride after text only when the write succeeded; failing the
 	// text short-circuits so keys never land in a half-pasted state.
 	if len(in.Keys) > 0 {
-		if err := a.hcDrv.PressKeys(ctx, target, in.Keys); err != nil {
-			a.logger.Error("hc terminal input", "err", err)
+		if err := a.drv.PressKeys(ctx, target, in.Keys); err != nil {
+			a.logger.Error("terminal input", "err", err)
 			http.Error(w, "input failed", http.StatusBadGateway)
 			return
 		}
@@ -148,18 +148,16 @@ func hasControls(s string) bool {
 	return false
 }
 
-// streamTerminalHC fans an hc attach out as delta SSE frames: raw pty
-// bytes, base64'd. The first frame is hc's full paint. A stalled
-// stream ends as reset so the client reconnects into a fresh paint
-// instead of double-painting.
-func (a *app) streamTerminalHC(w http.ResponseWriter, r *http.Request, target string, cols, rows int) {
-	stream, err := a.hcDrv.Attach(r.Context(), target, cols, rows)
+// streamTerminalAttach fans a driver attach out as delta SSE frames:
+// raw pty bytes, base64'd. A stalled stream ends as reset so the
+// client reconnects into a fresh paint instead of double-painting.
+func (a *app) streamTerminalAttach(w http.ResponseWriter, r *http.Request, target string, cols, rows int) {
+	stream, err := a.drv.Attach(r.Context(), target, cols, rows)
 	if err != nil {
 		// Only a finished terminal is gone for good; a transient dial
 		// or handshake failure must reconnect, not end the view.
 		event := "reset"
-		var hcErr *hc.Error
-		if errors.As(err, &hcErr) && hcErr.Data.Kind == "finished" {
+		if errors.Is(err, driver.ErrTerminalFinished) {
 			event = "gone"
 		}
 		writeSSE(w, event, "{}")
@@ -171,14 +169,14 @@ func (a *app) streamTerminalHC(w http.ResponseWriter, r *http.Request, target st
 	// Attach viewers never set the core's grid: tell xterm the real
 	// size before the first paint, or cursor-addressed output lands
 	// on the wrong cells.
-	size, _ := json.Marshal(map[string]int{"cols": stream.Cols, "rows": stream.Rows})
+	size, _ := json.Marshal(map[string]int{"cols": stream.Cols(), "rows": stream.Rows()})
 	writeSSE(w, "size", string(size))
 	flusher.Flush()
 	ticker := time.NewTicker(keepaliveEvery)
 	defer ticker.Stop()
 	for {
 		select {
-		case f, ok := <-stream.Frames():
+		case raw, ok := <-stream.Frames():
 			if !ok {
 				// A clean close leaves the terminal's fate unknown:
 				// reconnect into a fresh paint; a finished terminal
@@ -187,7 +185,7 @@ func (a *app) streamTerminalHC(w http.ResponseWriter, r *http.Request, target st
 				flusher.Flush()
 				return
 			}
-			frame, err := json.Marshal(map[string]string{"bytes": base64.StdEncoding.EncodeToString(f.Bytes)})
+			frame, err := json.Marshal(map[string]string{"bytes": base64.StdEncoding.EncodeToString(raw)})
 			if err != nil || !writeSSE(w, "delta", string(frame)) {
 				return
 			}

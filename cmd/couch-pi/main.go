@@ -14,9 +14,11 @@ import (
 	"time"
 
 	"github.com/EstebanForge/couch-pi/internal/config"
+	"github.com/EstebanForge/couch-pi/internal/driver"
 	"github.com/EstebanForge/couch-pi/internal/hc"
 	"github.com/EstebanForge/couch-pi/internal/pi"
 	"github.com/EstebanForge/couch-pi/internal/push"
+	"github.com/EstebanForge/couch-pi/internal/rex"
 	"github.com/EstebanForge/couch-pi/internal/server"
 	"github.com/EstebanForge/couch-pi/internal/store"
 	"github.com/EstebanForge/couch-pi/internal/update"
@@ -108,21 +110,29 @@ func main() {
 		Timeout:    10 * time.Second,
 	}
 
-	// The hc driver (ADR-0011, the only driver): the status quad comes
-	// from the hc session map, one events connection replaces the
-	// per-agent waits, and the driver's Run keeps the map synced.
-	var hcc *hc.Client
-	if cfg.HCSocket != "" {
-		hcc = hc.NewAt(cfg.HCSocket)
+	notify := notifyFunc(logger, idx, st, pusher)
+	var drv driver.Driver
+	if cfg.Driver == "rex" {
+		rdrv := rex.NewDriver(cfg.RexSocket, server.Version)
+		rdrv.OnStatus = func(path, name, status string) {
+			notify(push.Event{Path: path, Name: name, Status: status})
+		}
+		drv = rdrv
+		go drv.Run(ctx)
 	} else {
-		hcc = hc.New()
+		var hcc *hc.Client
+		if cfg.HCSocket != "" {
+			hcc = hc.NewAt(cfg.HCSocket)
+		} else {
+			hcc = hc.New()
+		}
+		drv = hc.NewDriver(hcc)
+		go drv.Run(ctx)
+		hcw := push.NewHCWatcher(hcc)
+		hcw.OnEvent = notify
+		hcw.Log = logger
+		go hcw.Run(ctx)
 	}
-	drv := hc.NewDriver(hcc)
-	go drv.Run(ctx)
-	hcw := push.NewHCWatcher(hcc)
-	hcw.OnEvent = notifyFunc(logger, idx, st, pusher)
-	hcw.Log = logger
-	go hcw.Run(ctx)
 
 	if err := server.Run(ctx, logger, &cfg, idx, drv, watcher, st, pusher); err != nil {
 		logger.Error("server exited", "err", err)

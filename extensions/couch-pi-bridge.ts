@@ -19,6 +19,7 @@
 //
 // Install: symlink this file into ~/.pi/agent/extensions/.
 
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 
@@ -84,8 +85,11 @@ const PANE_ID = process.env.HERDR_PANE_ID;
 // terminal's id and socket ride the environment instead (ADR-0008).
 const HC_TERMINAL_ID = process.env.HC_TERMINAL_ID;
 const HC_TERMINAL_SOCKET = process.env.HC_TERMINAL_SOCKET;
+// rex presents itself via REX_BLOCK and TERM_PROGRAM=rex (ADR-0014).
+const REX_BLOCK = process.env.REX_BLOCK;
 const underHerdr = HERDR_ENV === "1" && !!PANE_ID;
 const underHC = !!HC_TERMINAL_ID && !!HC_TERMINAL_SOCKET;
+const underRex = !!REX_BLOCK || process.env.TERM_PROGRAM === "rex";
 // Couch Pi's loopback listener. Fire-and-forget: dialogs surface when
 // the server is up, and vanish by TTL when it is not.
 const COUCHPI_URL = process.env.COUCHPI_URL || "http://127.0.0.1:8090";
@@ -245,10 +249,21 @@ function labelTerminal(sessionPath: string | undefined): void {
 	}
 }
 
+function labelRexBlock(sessionPath: string | undefined): void {
+	if (!sessionPath || !REX_BLOCK) return;
+	try {
+		execFile("rex", ["block", "rename", REX_BLOCK, `pi.session=${sessionPath}`], { timeout: 2000 }, (err) => {
+			if (err) warnLabel();
+		});
+	} catch {
+		warnLabel();
+	}
+}
+
 export default function couchPiBridge(pi: ExtensionAPI) {
 	// Sensor only for driver-run TUI sessions: herdr's extension owns
 	// the same gate, and dialogs never fire without a UI anyway.
-	if (!underHerdr && !underHC) {
+	if (!underHerdr && !underHC && !underRex) {
 		return;
 	}
 	let tui = false;
@@ -305,10 +320,12 @@ export default function couchPiBridge(pi: ExtensionAPI) {
 		depth = 0;
 		dialogID = undefined;
 		endAsk();
-		// A non-TUI child inherits HC_TERMINAL_*: it must not steal
-		// the parent's session label.
+		// A non-TUI child inherits HC_TERMINAL_*/REX_BLOCK: it must not
+		// steal the parent's session label.
 		if (underHC && tui) {
 			labelTerminal(sessionPath);
+		} else if (underRex && tui) {
+			labelRexBlock(sessionPath);
 		}
 	});
 	pi.on("ui_prompt_start", (event) => {

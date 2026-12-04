@@ -49,7 +49,7 @@ func streamHCApp(t *testing.T) (*app, *hcFakeCore, string, http.Handler) {
 	t.Cleanup(cancel)
 	go a.awaiting.run(ctx)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(context.Background(), path)
+		_, err := a.drv.TargetForPath(context.Background(), path)
 		return err == nil
 	})
 	return a, f, sub, a.guard(a.routes())

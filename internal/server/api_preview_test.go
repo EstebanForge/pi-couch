@@ -97,7 +97,7 @@ func TestAPIPreviewStatusFromDriveStatus(t *testing.T) {
 	drv, _ := startHCFake(t, sessPath, confirmPaint("Allow?"))
 	wireHC(a, drv)
 	waitForHC(t, func() bool {
-		_, err := a.hcDrv.TargetForPath(t.Context(), sessPath)
+		_, err := a.drv.TargetForPath(t.Context(), sessPath)
 		return err == nil
 	})
 	h := a.guard(a.routes())

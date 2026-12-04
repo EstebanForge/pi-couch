@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/couch-pi/internal/driver"
 )
 
 // pi's TUI intercepts "/model <pattern>" and "/thinking <level>" in the
@@ -69,7 +69,7 @@ func (a *app) writeModelOutcome(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
 	case errors.Is(err, errNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
-	case errors.Is(err, hc.ErrNotDriven):
+	case errors.Is(err, driver.ErrNotDriven):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "notdriven"})
 	default:
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "failed"})
@@ -86,16 +86,16 @@ func (a *app) modelAgent(key, pattern string) error {
 	if !ok {
 		return errNotFound
 	}
-	if a.hcDrv == nil {
-		return hc.ErrNotDriven
+	if a.drv == nil {
+		return driver.ErrNotDriven
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	target, err := a.hcDrv.TargetForPath(ctx, meta.Path)
+	target, err := a.drv.TargetForPath(ctx, meta.Path)
 	if err != nil {
-		return hc.ErrNotDriven
+		return driver.ErrNotDriven
 	}
-	if err := a.hcDrv.Prompt(ctx, target, "/model "+pattern); err != nil {
+	if err := a.drv.Prompt(ctx, target, "/model "+pattern); err != nil {
 		a.logger.Error("model set", "err", err)
 		return errModelFail
 	}
@@ -113,7 +113,7 @@ func (a *app) modelSet(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back+"?err=badmodel", http.StatusSeeOther)
 	case errors.Is(err, errNotFound):
 		http.NotFound(w, r)
-	case errors.Is(err, hc.ErrNotDriven):
+	case errors.Is(err, driver.ErrNotDriven):
 		http.Redirect(w, r, back+"?err=notdriven", http.StatusSeeOther)
 	default:
 		http.Redirect(w, r, back+"?err=modelfail", http.StatusSeeOther)
@@ -129,16 +129,16 @@ func (a *app) thinkingAgent(key, level string) error {
 	if !ok {
 		return errNotFound
 	}
-	if a.hcDrv == nil {
-		return hc.ErrNotDriven
+	if a.drv == nil {
+		return driver.ErrNotDriven
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	target, err := a.hcDrv.TargetForPath(ctx, meta.Path)
+	target, err := a.drv.TargetForPath(ctx, meta.Path)
 	if err != nil {
-		return hc.ErrNotDriven
+		return driver.ErrNotDriven
 	}
-	if err := a.hcDrv.Prompt(ctx, target, "/thinking "+level); err != nil {
+	if err := a.drv.Prompt(ctx, target, "/thinking "+level); err != nil {
 		a.logger.Error("thinking set", "err", err)
 		return errThinkingFail
 	}
@@ -156,7 +156,7 @@ func (a *app) thinkingSet(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back+"?err=badthinking", http.StatusSeeOther)
 	case errors.Is(err, errNotFound):
 		http.NotFound(w, r)
-	case errors.Is(err, hc.ErrNotDriven):
+	case errors.Is(err, driver.ErrNotDriven):
 		http.Redirect(w, r, back+"?err=notdriven", http.StatusSeeOther)
 	default:
 		http.Redirect(w, r, back+"?err=thinkingfail", http.StatusSeeOther)

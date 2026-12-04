@@ -4,18 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/EstebanForge/couch-pi/internal/driver"
 )
 
-// Driver keeps the label-driven session map (ADR-0008 wave 3): a
-// pi.session-keyed view of live hc terminals. One events subscription
-// feeds it, so the per-tick status quad answers from memory; a lost
-// stream re-subscribes and re-seeds from the subscribe snapshot.
 // ErrUnsynced marks a temporary core resync; callers must retry,
 // not treat the session as gone.
-var ErrUnsynced = errors.New("hc: core resyncing")
+var ErrUnsynced = driver.ErrUnsynced
+
+var _ driver.Driver = (*Driver)(nil)
 
 type Driver struct {
 	c *Client
@@ -451,7 +452,7 @@ func (d *Driver) Stop(ctx context.Context, addr string) error {
 // quoting each argument. Labels land on the terminal at creation,
 // which is how a spawn adopts into the app's space tree (herdr.space
 // and herdr.tab; ADR-0011).
-func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, labels map[string]string) (Terminal, error) {
+func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, labels map[string]string) (driver.Terminal, error) {
 	parts := make([]string, 0, len(argv)+1)
 	parts = append(parts, "pi")
 	for _, a := range argv {
@@ -461,19 +462,23 @@ func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, lab
 	if len(labels) > 0 {
 		p.Labels = labels
 	}
-	var t Terminal
+	var t driver.Terminal
 	res, err := d.c.Run(ctx, p)
 	if err != nil {
+		var hcErr *Error
+		if errors.As(err, &hcErr) && hcErr.Data.Kind == "name_taken" {
+			return t, fmt.Errorf("%w: %w", driver.ErrNameTaken, err)
+		}
 		return t, err
 	}
 	deadline := time.Now().Add(d.spawnReadyWait)
-	fail := func(err error) (Terminal, error) {
+	fail := func(err error) (driver.Terminal, error) {
 		// A failed spawn must not leak a live pi for a name retry to
 		// shadow. Clean up on a fresh context: the caller's may be done.
 		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		d.Discard(cctx, res.Address)
-		return Terminal{}, err
+		return driver.Terminal{}, err
 	}
 	for {
 		d.mu.RLock()
@@ -482,7 +487,7 @@ func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, lab
 		exited := d.exited[res.Address]
 		d.mu.RUnlock()
 		if reported {
-			return res, nil
+			return driver.Terminal{Address: res.Address}, nil
 		}
 		if exited || (ok && rec.State != "live") {
 			return fail(errors.New("hc: pi exited before its first status report"))
