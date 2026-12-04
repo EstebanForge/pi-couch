@@ -22,6 +22,7 @@
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
+import { basename } from "node:path";
 
 declare const process: { env: Record<string, string | undefined> };
 declare const crypto: { randomUUID?: () => string };
@@ -249,10 +250,17 @@ function labelTerminal(sessionPath: string | undefined): void {
 	}
 }
 
+function rexBlockLabel(sessionPath: string): string {
+	const full = `pi.session=${sessionPath}`;
+	// rex rejects block labels longer than 128 bytes/chars with bad_request.
+	if (new TextEncoder().encode(full).length <= 128) return full;
+	return `pi.file=${basename(sessionPath)}`;
+}
+
 function labelRexBlock(sessionPath: string | undefined): void {
 	if (!sessionPath || !REX_BLOCK) return;
 	try {
-		execFile("rex", ["block", "rename", REX_BLOCK, `pi.session=${sessionPath}`], { timeout: 2000 }, (err) => {
+		execFile("rex", ["block", "rename", REX_BLOCK, rexBlockLabel(sessionPath)], { timeout: 2000 }, (err) => {
 			if (err) warnLabel();
 		});
 	} catch {

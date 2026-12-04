@@ -198,6 +198,9 @@ func Dial(ctx context.Context, path, version string) (*Conn, error) {
 		_ = ws.Close(websocket.StatusInvalidFramePayloadData, "no welcome")
 		return nil, fmt.Errorf("rex: expected welcome, got %q", frame.Type)
 	}
+	if frame.Limits.MaxMessageBytes > 16<<20 {
+		ws.SetReadLimit(int64(frame.Limits.MaxMessageBytes))
+	}
 	c.Welcome = Welcome{
 		Protocol:          frame.Protocol,
 		MaxMessageBytes:   frame.Limits.MaxMessageBytes,
@@ -382,10 +385,16 @@ func dialWS(ctx context.Context, socketPath, endpoint, subprotocol string) (*web
 	}
 	dctx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
-	return websocket.Dial(dctx, "http://rex"+endpoint, &websocket.DialOptions{
+	ws, resp, err := websocket.Dial(dctx, "http://rex"+endpoint, &websocket.DialOptions{
 		HTTPClient:   &http.Client{Transport: transport},
 		Subprotocols: []string{subprotocol},
 	})
+	if err != nil {
+		return nil, resp, err
+	}
+	// Default 32 KiB truncates terminal format replies and GHOSTSNP frames.
+	ws.SetReadLimit(16 << 20)
+	return ws, resp, nil
 }
 
 // NotFound reports rex's method/resource miss so callers can treat

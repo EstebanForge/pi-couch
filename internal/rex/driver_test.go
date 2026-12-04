@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -330,4 +332,117 @@ func TestDriverSpawnAndClose(t *testing.T) {
 		t.Fatalf("expected block.close escalation, got %v", cb)
 	}
 	_ = destroyed
+}
+
+func TestDriverLongSessionPathUsesFileLabel(t *testing.T) {
+	sessionsRoot := t.TempDir()
+	projDir := filepath.Join(sessionsRoot, "--home-esteban-Dev-EstebanForge-pi-couch-very-long-workspace-name--")
+	if err := os.MkdirAll(projDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	base := "2026-12-04T21-06-24-507Z_01a242e1-327a-7605-afdf-407a119bebf3.jsonl"
+	fullPath := filepath.Join(projDir, base)
+	if err := os.WriteFile(fullPath, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if len("pi.session="+fullPath) <= 128 {
+		t.Fatalf("test path not > 128 chars: %d", len("pi.session="+fullPath))
+	}
+
+	var mu sync.Mutex
+	var setLabels []string
+	f, d := startDriverTest(t, func(method string, payload json.RawMessage) (any, *Error) {
+		switch method {
+		case "session.list":
+			return map[string]any{"sessions": []any{map[string]any{"session_id": "session:1", "label": "work"}}}, nil
+		case "session.attach":
+			var p struct {
+				SessionID string `json:"session_id"`
+			}
+			_ = json.Unmarshal(payload, &p)
+			if p.SessionID == "session:new" {
+				return map[string]any{"client_id": "c1", "view": map[string]any{
+					"revision": 1, "session_id": "session:new", "label": "new",
+					"windows": []any{map[string]any{
+						"window_id": "wnew", "layers": []any{map[string]any{
+							"layer_id": "lnew", "blocks": []any{map[string]any{
+								"block_id": "block:new", "label": "shell", "creator_name": "com.superlogical.terminal", "flavor": "com.superlogical.terminal.shell",
+							}},
+						}},
+					}},
+				}}, nil
+			}
+			return map[string]any{"client_id": "c1", "view": map[string]any{
+				"revision": 1, "session_id": "session:1", "label": "work",
+				"windows": []any{map[string]any{
+					"window_id": "w1", "layers": []any{map[string]any{
+						"layer_id": "l1", "blocks": []any{map[string]any{
+							"block_id": "block:1", "label": "pi.file=" + base, "creator_name": "com.superlogical.terminal", "flavor": "com.superlogical.terminal.shell",
+						}},
+					}},
+				}},
+			}}, nil
+		case "session.create":
+			return map[string]any{
+				"session_id":      "session:new",
+				"initial_windows": []any{map[string]any{"window_id": "wnew", "block_ids": []string{"block:new"}, "revision": 1}},
+			}, nil
+		case "session.set_block_label":
+			var p struct {
+				Label string `json:"label"`
+			}
+			_ = json.Unmarshal(payload, &p)
+			mu.Lock()
+			setLabels = append(setLabels, p.Label)
+			mu.Unlock()
+			return map[string]any{"revision": 2}, nil
+		case "block.method":
+			var p struct {
+				Method string `json:"method"`
+			}
+			_ = json.Unmarshal(payload, &p)
+			if p.Method == "program_status" {
+				return map[string]any{"records": []any{map[string]any{"state": "working"}}}, nil
+			}
+			if p.Method == "title" {
+				return map[string]any{"title": "Pi Agent"}, nil
+			}
+		}
+		return map[string]any{}, nil
+	})
+	d.SessionsRoot = sessionsRoot
+
+	addr, err := d.TargetForPath(context.Background(), fullPath)
+	if err != nil {
+		t.Fatalf("TargetForPath via pi.file: %v", err)
+	}
+	if addr != "session:1/block:1" {
+		t.Fatalf("addr: got %q, want session:1/block:1", addr)
+	}
+	if p, ok := d.SessionLabel(addr); !ok || p != fullPath {
+		t.Fatalf("SessionLabel: got (%q, %v), want (%q, true)", p, ok, fullPath)
+	}
+	_, driven := d.DriveStatus(context.Background())
+	if got, ok := driven[fullPath]; !ok || got.Status != "working" {
+		t.Fatalf("DriveStatus missing %q: %+v", fullPath, driven)
+	}
+
+	pushed := make(chan struct{})
+	go func() {
+		defer close(pushed)
+		time.Sleep(20 * time.Millisecond)
+		f.pushEvent(t, `{"type":"session_event","payload":{"session_id":"session:new","event":{"type":"block_event","payload":{"block_id":"block:new","name":"program_status_changed","payload":{"state":"idle"}}}}}`)
+	}()
+	t.Cleanup(func() { <-pushed })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := d.Spawn(ctx, "/tmp", "long-path", nil, map[string]string{"pi.session": fullPath}); err != nil {
+		t.Fatalf("spawn with long path: %v", err)
+	}
+	mu.Lock()
+	lbls := append([]string(nil), setLabels...)
+	mu.Unlock()
+	if len(lbls) != 1 || lbls[0] != "pi.file="+base {
+		t.Fatalf("expected compacted pi.file label, got %v", lbls)
+	}
 }

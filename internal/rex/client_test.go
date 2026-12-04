@@ -255,3 +255,44 @@ func TestSocketPath(t *testing.T) {
 		t.Fatalf("default path: %q", got)
 	}
 }
+
+func TestLargeControlAndDataFrames(t *testing.T) {
+	bigText := strings.Repeat("x", 64*1024)
+	f := startFakeRex(t, func(method string, _ json.RawMessage) (any, *Error) {
+		if method == "data.connect" {
+			return map[string]any{"ticket": fakeTicket(), "expires_in_ms": 60000}, nil
+		}
+		return map[string]any{"content": bigText}, nil
+	})
+	c := dialFake(t, f)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	raw, err := c.Call(ctx, "block.method", map[string]any{"method": "format"})
+	if err != nil {
+		t.Fatalf("large control call: %v", err)
+	}
+	if !strings.Contains(string(raw), bigText) {
+		t.Fatal("large control payload truncated")
+	}
+
+	s, err := ConnectTerminal(ctx, c, "session:1", "block:1")
+	if err != nil {
+		t.Fatalf("connect terminal: %v", err)
+	}
+	defer s.Close()
+
+	bigFrame := []byte(strings.Repeat("y", 64*1024))
+	f.pushFrame(t, bigFrame)
+	got := waitFor(t, func() []byte {
+		select {
+		case frame := <-s.Frames():
+			return frame
+		default:
+			return nil
+		}
+	}, func(b []byte) bool { return b != nil })
+	if len(got) != len(bigFrame) {
+		t.Fatalf("large data frame len: got %d, want %d", len(got), len(bigFrame))
+	}
+}

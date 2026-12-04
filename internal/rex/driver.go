@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -65,21 +68,30 @@ type Driver struct {
 	// for push notifications. Invoked outside the driver lock.
 	OnStatus func(path, name, status string)
 
+	// Logger receives dial, seed, and disconnect errors when set.
+	Logger *slog.Logger
+
+	// SessionsRoot overrides ~/.pi/agent/sessions when resolving
+	// compact pi.file=<basename> labels.
+	SessionsRoot string
+
 	retry          time.Duration
 	reportWait     time.Duration
 	sendRetry      time.Duration
 	finishWait     time.Duration
 	spawnReadyWait time.Duration
 
-	mu          sync.RWMutex
-	conn        *Conn
-	synced      bool
-	attached    map[string]bool
-	exited      map[string]bool
-	byAddr      map[string]Terminal
-	byPath      map[string]string        // pi.session path -> addr
-	byBlock     map[string]string        // block_id -> session_id
-	blockClosed map[string]chan struct{} // addr -> closed on block_closed/exit
+	mu           sync.RWMutex
+	conn         *Conn
+	synced       bool
+	attached     map[string]bool
+	exited       map[string]bool
+	byAddr       map[string]Terminal
+	byPath       map[string]string        // pi.session path -> addr
+	byFile       map[string]string        // pi.file basename -> addr
+	resolvedFile map[string]string        // pi.file basename -> full path
+	byBlock      map[string]string        // block_id -> session_id
+	blockClosed  map[string]chan struct{} // addr -> closed on block_closed/exit
 }
 
 // NewDriver constructs a rex driver targeting socketPath. Run drives it.
@@ -99,6 +111,8 @@ func NewDriver(socketPath, version string) *Driver {
 		exited:         map[string]bool{},
 		byAddr:         map[string]Terminal{},
 		byPath:         map[string]string{},
+		byFile:         map[string]string{},
+		resolvedFile:   map[string]string{},
 		byBlock:        map[string]string{},
 		blockClosed:    map[string]chan struct{}{},
 	}
@@ -119,8 +133,13 @@ func (d *Driver) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		conn, err := Dial(ctx, d.socketPath, d.version)
 		if err == nil {
-			if d.seed(ctx, conn) == nil {
+			if err := d.seed(ctx, conn); err != nil {
+				d.logWarn("rex seed failed", "error", err)
+			} else {
 				d.consume(ctx, conn)
+				if cause := conn.Cause(); cause != nil && ctx.Err() == nil {
+					d.logWarn("rex control disconnected", "error", cause)
+				}
 			}
 			conn.Close()
 			d.mu.Lock()
@@ -130,12 +149,20 @@ func (d *Driver) Run(ctx context.Context) {
 			d.mu.Unlock()
 		} else if ctx.Err() != nil {
 			return
+		} else {
+			d.logWarn("rex dial failed", "error", err)
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(d.retry):
 		}
+	}
+}
+
+func (d *Driver) logWarn(msg string, args ...any) {
+	if d.Logger != nil {
+		d.Logger.Warn(msg, args...)
 	}
 }
 
@@ -162,6 +189,8 @@ func (d *Driver) seed(ctx context.Context, conn *Conn) error {
 	d.exited = map[string]bool{}
 	d.byAddr = map[string]Terminal{}
 	d.byPath = map[string]string{}
+	d.byFile = map[string]string{}
+	d.resolvedFile = map[string]string{}
 	d.byBlock = map[string]string{}
 	d.mu.Unlock()
 
@@ -267,6 +296,9 @@ func (d *Driver) applyViewLocked(view View) {
 				d.byBlock[b.BlockID] = view.SessionID
 				if path := t.Labels["pi.session"]; path != "" {
 					d.byPath[path] = addr
+				}
+				if file := t.Labels["pi.file"]; file != "" {
+					d.byFile[file] = addr
 				}
 			}
 		}
@@ -400,10 +432,18 @@ func (d *Driver) applyBlockEvent(sessionID string, raw json.RawMessage) {
 		if d.OnStatus != nil && t.Status != nil && t.Status.State != prevState {
 			st := t.Status.State
 			if st == "done" || st == "blocked" || st == "error" {
-				if path := t.Labels["pi.session"]; path != "" {
+				if path := d.resolveSessionPathLocked(t); path != "" {
 					title := t.Title
 					cb := d.OnStatus
 					notify = func() { cb(path, title, st) }
+				} else if file := t.Labels["pi.file"]; file != "" {
+					title := t.Title
+					cb := d.OnStatus
+					notify = func() {
+						if p := d.resolveFile(file); p != "" {
+							cb(p, title, st)
+						}
+					}
 				}
 			}
 		}
@@ -447,6 +487,11 @@ func (d *Driver) unkeyLocked(addr string) {
 			delete(d.byPath, path)
 		}
 	}
+	for file, a := range d.byFile {
+		if a == addr {
+			delete(d.byFile, file)
+		}
+	}
 }
 
 func (d *Driver) dropLocked(addr string) {
@@ -454,6 +499,12 @@ func (d *Driver) dropLocked(addr string) {
 	for path, a := range d.byPath {
 		if a == addr {
 			paths = append(paths, path)
+		}
+	}
+	var files []string
+	for file, a := range d.byFile {
+		if a == addr {
+			files = append(files, file)
 		}
 	}
 	d.unkeyLocked(addr)
@@ -469,6 +520,14 @@ func (d *Driver) dropLocked(addr string) {
 		for _, t := range d.byAddr {
 			if t.Labels["pi.session"] == path {
 				d.byPath[path] = t.Address
+				break
+			}
+		}
+	}
+	for _, file := range files {
+		for _, t := range d.byAddr {
+			if t.Labels["pi.file"] == file {
+				d.byFile[file] = t.Address
 				break
 			}
 		}
@@ -490,15 +549,23 @@ func (d *Driver) Driven(_ context.Context) map[string]DrivenInfo {
 // DriveStatus joins the badge and driven maps from one map pass.
 func (d *Driver) DriveStatus(_ context.Context) (map[string]string, map[string]DrivenInfo) {
 	d.mu.RLock()
-	defer d.mu.RUnlock()
+	if !d.synced {
+		d.mu.RUnlock()
+		return map[string]string{}, map[string]DrivenInfo{}
+	}
+	snapshot := make([]Terminal, 0, len(d.byAddr))
+	for _, t := range d.byAddr {
+		if t.Status != nil && t.Status.State != "" {
+			snapshot = append(snapshot, t)
+		}
+	}
+	d.mu.RUnlock()
+
 	badges := map[string]string{}
 	driven := map[string]DrivenInfo{}
-	if !d.synced {
-		return badges, driven
-	}
-	for path, addr := range d.byPath {
-		t, ok := d.byAddr[addr]
-		if !ok || t.Status == nil || t.Status.State == "" {
+	for _, t := range snapshot {
+		path := d.resolveTerminalPath(t)
+		if path == "" {
 			continue
 		}
 		badges[path] = t.Status.State
@@ -514,23 +581,34 @@ func (d *Driver) TargetForPath(_ context.Context, path string) (string, error) {
 	if !d.synced {
 		return "", ErrUnsynced
 	}
-	addr, ok := d.byPath[path]
-	if !ok {
-		return "", ErrNotDriven
+	if addr, ok := d.byPath[path]; ok {
+		return addr, nil
 	}
-	return addr, nil
+	if addr, ok := d.byFile[filepath.Base(path)]; ok {
+		return addr, nil
+	}
+	return "", ErrNotDriven
 }
 
 // Agents renders the labeled live blocks as agents for the awaiting detector.
 func (d *Driver) Agents(_ context.Context) ([]Agent, error) {
 	d.mu.RLock()
-	defer d.mu.RUnlock()
-	agents := make([]Agent, 0, len(d.byPath))
 	if !d.synced {
-		return agents, nil
+		d.mu.RUnlock()
+		return []Agent{}, nil
 	}
-	for path, addr := range d.byPath {
-		t := d.byAddr[addr]
+	snapshot := make([]Terminal, 0, len(d.byAddr))
+	for _, t := range d.byAddr {
+		snapshot = append(snapshot, t)
+	}
+	d.mu.RUnlock()
+
+	agents := make([]Agent, 0, len(snapshot))
+	for _, t := range snapshot {
+		path := d.resolveTerminalPath(t)
+		if path == "" {
+			continue
+		}
 		st := ""
 		if t.Status != nil {
 			st = t.Status.State
@@ -538,7 +616,7 @@ func (d *Driver) Agents(_ context.Context) ([]Agent, error) {
 		agents = append(agents, Agent{
 			Name:          t.Title,
 			AgentStatus:   st,
-			PaneID:        addr,
+			PaneID:        t.Address,
 			TerminalTitle: t.Title,
 			Session:       &AgentSessionRef{Kind: "path", Value: path},
 		})
@@ -793,10 +871,11 @@ func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, lab
 		return fail(err)
 	}
 	if path := labels["pi.session"]; path != "" {
+		lbl := formatBlockLabel(path)
 		if _, err := conn.Call(ctx, "session.set_block_label", map[string]any{
 			"session_id": created.SessionID,
 			"block_id":   blockID,
-			"label":      "pi.session=" + path,
+			"label":      lbl,
 		}); err != nil {
 			return fail(err)
 		}
@@ -805,9 +884,15 @@ func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, lab
 			if t.Labels == nil {
 				t.Labels = map[string]string{}
 			}
-			t.Labels["pi.session"] = path
+			for k, v := range parseBlockLabel(lbl) {
+				t.Labels[k] = v
+			}
 			d.byAddr[addr] = t
 			d.byPath[path] = addr
+			if f := t.Labels["pi.file"]; f != "" {
+				d.byFile[f] = addr
+				d.resolvedFile[f] = path
+			}
 		}
 		d.mu.Unlock()
 	}
@@ -839,13 +924,75 @@ func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, lab
 // SessionLabel returns the terminal's pi.session label, if set.
 func (d *Driver) SessionLabel(addr string) (string, bool) {
 	d.mu.RLock()
-	defer d.mu.RUnlock()
 	t, ok := d.byAddr[addr]
+	d.mu.RUnlock()
 	if !ok {
 		return "", false
 	}
-	p, ok := t.Labels["pi.session"]
-	return p, ok && p != ""
+	p := d.resolveTerminalPath(t)
+	return p, p != ""
+}
+
+const maxBlockLabelLen = 128
+
+func formatBlockLabel(path string) string {
+	full := "pi.session=" + path
+	if len(full) <= maxBlockLabelLen {
+		return full
+	}
+	return "pi.file=" + filepath.Base(path)
+}
+
+func (d *Driver) sessionsDir() string {
+	if d.SessionsRoot != "" {
+		return d.SessionsRoot
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".pi", "agent", "sessions")
+}
+
+func (d *Driver) resolveSessionPathLocked(t Terminal) string {
+	if p := t.Labels["pi.session"]; p != "" {
+		return p
+	}
+	if file := t.Labels["pi.file"]; file != "" {
+		return d.resolvedFile[file]
+	}
+	return ""
+}
+
+func (d *Driver) resolveTerminalPath(t Terminal) string {
+	if p := t.Labels["pi.session"]; p != "" {
+		return p
+	}
+	if file := t.Labels["pi.file"]; file != "" {
+		return d.resolveFile(file)
+	}
+	return ""
+}
+
+func (d *Driver) resolveFile(file string) string {
+	d.mu.RLock()
+	p := d.resolvedFile[file]
+	d.mu.RUnlock()
+	if p != "" {
+		return p
+	}
+	root := d.sessionsDir()
+	if root == "" {
+		return ""
+	}
+	matches, err := filepath.Glob(filepath.Join(root, "*", file))
+	if err != nil || len(matches) == 0 {
+		return ""
+	}
+	d.mu.Lock()
+	d.resolvedFile[file] = matches[0]
+	d.mu.Unlock()
+	return matches[0]
 }
 
 // Discard tears down a failed spawn by destroying its session.

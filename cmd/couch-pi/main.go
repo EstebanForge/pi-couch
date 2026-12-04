@@ -114,6 +114,8 @@ func main() {
 	var drv driver.Driver
 	if cfg.Driver == "rex" {
 		rdrv := rex.NewDriver(cfg.RexSocket, server.Version)
+		rdrv.Logger = logger
+		rdrv.SessionsRoot = cfg.SessionsDir
 		rdrv.OnStatus = func(path, name, status string) {
 			notify(push.Event{Path: path, Name: name, Status: status})
 		}
