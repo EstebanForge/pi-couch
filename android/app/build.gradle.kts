@@ -23,7 +23,7 @@ android {
         applicationId = "com.estebanforge.couchpi"
         minSdk = 32
         targetSdk = 35
-        versionCode = 20
+        versionCode = 21
         versionName = "20261205"
     }
 

@@ -11,12 +11,13 @@ The AAR is a build artifact, never committed. `tailscale-patched/` is the pinned
 1. Extract tailscale `v1.106.4` (`go mod download -x tailscale.com@v1.106.4` shows the zip, or fetch the GitHub tarball) into `tailscale-patched/`.
 2. Apply tailscale PR #19455 verbatim: it adds three files under `net/netmon/androidbind/` (kept in this repo at `tailscale-patch/`), a purely additive libc `getifaddrs` wrapper that self-registers via `netmon.RegisterInterfaceGetter` in its `init`. Without it, tsnet on Android cannot enumerate interfaces (untrusted_app netlink permission denied) and DERP/control report no network.
 3. `go.mod` already carries `replace tailscale.com => ./tailscale-patched` and the blank import lives in `tsbridge.go`.
-4. Build with the omits that keep `logpolicy.LogsDir` from panicking on android (no GOOS case matches, no cache dir, no TMPDIR):
+4. Build with the omits that keep `logpolicy.LogsDir` from panicking on android (no GOOS case matches, no cache dir, no TMPDIR), and 16 KB page alignment so `libgojni.so` passes the Android 15+ 16 KB compatibility check:
    ```
    export PATH=$PATH:~/.local/share/go/bin   # gomobile lives there
    cd android/tsnet
    gomobile bind -tags ts_omit_logtail,ts_omit_netlog \
-     -target=android/arm64 -androidapi 32 -o couchtsnet.aar .
+     -target=android/arm64 -androidapi 32 \
+     -ldflags='-extldflags=-Wl,-z,max-page-size=16384' -o couchtsnet.aar .
    ```
 5. Copy the AAR to `../app/libs/couchtsnet.aar` (gitignored) and build the APK from `android/`.
 
