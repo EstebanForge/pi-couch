@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,6 +93,7 @@ type Driver struct {
 	resolvedFile map[string]string        // pi.file basename -> full path
 	byBlock      map[string]string        // block_id -> session_id
 	blockClosed  map[string]chan struct{} // addr -> closed on block_closed/exit
+	adoptedAddrs map[string]bool          // blocks spawned into an existing session
 }
 
 // NewDriver constructs a rex driver targeting socketPath. Run drives it.
@@ -115,6 +117,7 @@ func NewDriver(socketPath, version string) *Driver {
 		resolvedFile:   map[string]string{},
 		byBlock:        map[string]string{},
 		blockClosed:    map[string]chan struct{}{},
+		adoptedAddrs:   map[string]bool{},
 	}
 }
 
@@ -509,6 +512,7 @@ func (d *Driver) dropLocked(addr string) {
 	}
 	d.unkeyLocked(addr)
 	delete(d.byAddr, addr)
+	delete(d.adoptedAddrs, addr)
 	if ch, ok := d.blockClosed[addr]; ok {
 		close(ch)
 		delete(d.blockClosed, addr)
@@ -818,8 +822,8 @@ func (d *Driver) Stop(ctx context.Context, addr string) error {
 	return d.PressKeys(ctx, addr, []string{"esc"})
 }
 
-// Spawn creates a rex session running pi in dir and waits for its
-// first OSC 7501 status report.
+// Spawn creates a rex session (or a new window in labels["rex.session"])
+// running pi in dir and waits for its first OSC 7501 status report.
 func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, labels map[string]string) (driver.Terminal, error) {
 	conn, err := d.controlConn()
 	if err != nil {
@@ -828,52 +832,87 @@ func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, lab
 	cmd := make([]string, 0, len(argv)+1)
 	cmd = append(cmd, "pi")
 	cmd = append(cmd, argv...)
-	raw, err := conn.Call(ctx, "session.create", map[string]any{
-		"label": name,
-		"initial_windows": []map[string]any{{
-			"window_label": name,
-			"layout": map[string]any{
-				"block": map[string]any{
-					"flavor": "com.superlogical.terminal.shell",
-					"options": map[string]any{
-						"command": cmd,
-						"cwd":     dir,
-						"size":    map[string]any{"columns": 200, "rows": 120},
-					},
-				},
+	layout := map[string]any{
+		"block": map[string]any{
+			"flavor": "com.superlogical.terminal.shell",
+			"options": map[string]any{
+				"command": cmd,
+				"cwd":     dir,
+				"size":    map[string]any{"columns": 200, "rows": 120},
 			},
-		}},
-	})
-	if err != nil {
-		return driver.Terminal{}, err
+		},
 	}
-	var created struct {
-		SessionID      string `json:"session_id"`
-		InitialWindows []struct {
+	var sessionID, blockID string
+	adopted := false
+	if targetSID := labels["rex.session"]; targetSID != "" {
+		if err := d.ensureAttached(ctx, conn, targetSID); err != nil {
+			return driver.Terminal{}, err
+		}
+		raw, err := conn.Call(ctx, "session.new_window", map[string]any{
+			"session_id":   targetSID,
+			"window_label": name,
+			"layout":       layout,
+		})
+		if err != nil {
+			return driver.Terminal{}, err
+		}
+		var created struct {
 			BlockIDs []string `json:"block_ids"`
-		} `json:"initial_windows"`
+		}
+		if err := json.Unmarshal(raw, &created); err != nil {
+			return driver.Terminal{}, fmt.Errorf("rex: decode session.new_window: %w", err)
+		}
+		if len(created.BlockIDs) == 0 || created.BlockIDs[0] == "" {
+			return driver.Terminal{}, errors.New("rex: session.new_window returned no block")
+		}
+		sessionID = targetSID
+		blockID = created.BlockIDs[0]
+		adopted = true
+	} else {
+		raw, err := conn.Call(ctx, "session.create", map[string]any{
+			"label": name,
+			"initial_windows": []map[string]any{{
+				"window_label": name,
+				"layout":       layout,
+			}},
+		})
+		if err != nil {
+			return driver.Terminal{}, err
+		}
+		var created struct {
+			SessionID      string `json:"session_id"`
+			InitialWindows []struct {
+				BlockIDs []string `json:"block_ids"`
+			} `json:"initial_windows"`
+		}
+		if err := json.Unmarshal(raw, &created); err != nil {
+			return driver.Terminal{}, fmt.Errorf("rex: decode session.create: %w", err)
+		}
+		if created.SessionID == "" || len(created.InitialWindows) == 0 || len(created.InitialWindows[0].BlockIDs) == 0 {
+			return driver.Terminal{}, errors.New("rex: session.create returned no block")
+		}
+		sessionID = created.SessionID
+		blockID = created.InitialWindows[0].BlockIDs[0]
 	}
-	if err := json.Unmarshal(raw, &created); err != nil {
-		return driver.Terminal{}, fmt.Errorf("rex: decode session.create: %w", err)
+	addr := makeAddr(sessionID, blockID)
+	if adopted {
+		d.mu.Lock()
+		d.adoptedAddrs[addr] = true
+		d.mu.Unlock()
 	}
-	if created.SessionID == "" || len(created.InitialWindows) == 0 || len(created.InitialWindows[0].BlockIDs) == 0 {
-		return driver.Terminal{}, errors.New("rex: session.create returned no block")
-	}
-	blockID := created.InitialWindows[0].BlockIDs[0]
-	addr := makeAddr(created.SessionID, blockID)
 	fail := func(err error) (driver.Terminal, error) {
 		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = d.Discard(cctx, addr)
 		return driver.Terminal{}, err
 	}
-	if err := d.attachSession(ctx, conn, created.SessionID); err != nil {
+	if err := d.attachSession(ctx, conn, sessionID); err != nil {
 		return fail(err)
 	}
 	if path := labels["pi.session"]; path != "" {
 		lbl := formatBlockLabel(path)
 		if _, err := conn.Call(ctx, "session.set_block_label", map[string]any{
-			"session_id": created.SessionID,
+			"session_id": sessionID,
 			"block_id":   blockID,
 			"label":      lbl,
 		}); err != nil {
@@ -995,14 +1034,28 @@ func (d *Driver) resolveFile(file string) string {
 	return matches[0]
 }
 
-// Discard tears down a failed spawn by destroying its session.
+// Discard tears down a failed spawn: closes only the block when
+// spawned into an existing session, else destroys the new session.
 func (d *Driver) Discard(ctx context.Context, addr string) error {
-	sessionID, _, err := parseAddr(addr)
+	sessionID, blockID, err := parseAddr(addr)
 	if err != nil {
 		return err
 	}
 	conn, err := d.controlConn()
 	if err != nil {
+		return err
+	}
+	d.mu.RLock()
+	adopted := d.adoptedAddrs[addr]
+	d.mu.RUnlock()
+	if adopted {
+		if err := d.ensureAttached(ctx, conn, sessionID); err != nil {
+			return err
+		}
+		_, err = conn.Call(ctx, "block.close", map[string]any{
+			"session_id": sessionID,
+			"block_id":   blockID,
+		})
 		return err
 	}
 	_, err = conn.Call(ctx, "session.destroy", map[string]any{"session_id": sessionID})
@@ -1105,10 +1158,122 @@ var keySeqs = map[string]string{
 
 var _ driver.Driver = (*Driver)(nil)
 
-// Spaces returns nil: rex has no herdr-app document or spaces concept
-// (ADR-0014).
-func (d *Driver) Spaces(_ context.Context) ([]driver.Space, error) {
-	return nil, nil
+// Spaces lists rex sessions and resolves each session's working
+// directory from its active/first terminal block's reported pwd.
+func (d *Driver) Spaces(ctx context.Context) ([]driver.Space, error) {
+	conn, err := d.controlConn()
+	if err != nil {
+		return nil, err
+	}
+	res, err := conn.Call(ctx, "session.list", map[string]any{})
+	if err != nil {
+		return nil, err
+	}
+	var list struct {
+		Sessions []struct {
+			SessionID string `json:"session_id"`
+			Label     string `json:"label"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal(res, &list); err != nil {
+		return nil, fmt.Errorf("rex: decode session.list: %w", err)
+	}
+	out := make([]driver.Space, 0, len(list.Sessions))
+	for _, s := range list.Sessions {
+		if s.SessionID == "" {
+			continue
+		}
+		out = append(out, driver.Space{
+			ID:     s.SessionID,
+			Name:   s.Label,
+			Folder: d.sessionFolder(ctx, conn, s.SessionID),
+		})
+	}
+	return out, nil
+}
+
+func (d *Driver) sessionFolder(ctx context.Context, conn *Conn, sessionID string) string {
+	raw, err := conn.Call(ctx, "session.view", map[string]any{"session_id": sessionID})
+	if err != nil {
+		return ""
+	}
+	var view View
+	if json.Unmarshal(raw, &view) != nil {
+		return ""
+	}
+	blockID := pickSessionBlockID(view)
+	if blockID == "" {
+		return ""
+	}
+	pwdRaw, err := conn.Call(ctx, "block.method", map[string]any{
+		"session_id": sessionID,
+		"block_id":   blockID,
+		"method":     "pwd",
+		"args":       map[string]any{},
+	})
+	if err != nil {
+		return ""
+	}
+	var out struct {
+		Pwd string `json:"pwd"`
+	}
+	if json.Unmarshal(pwdRaw, &out) != nil || out.Pwd == "" {
+		return ""
+	}
+	return normalizeRexPwd(out.Pwd)
+}
+
+func pickSessionBlockID(view View) string {
+	for _, w := range view.Windows {
+		if w.WindowID != view.ActiveWindowID {
+			continue
+		}
+		if w.FocusedBlockID != "" && windowHasTerminalBlock(w, w.FocusedBlockID) {
+			return w.FocusedBlockID
+		}
+		if id := firstTerminalBlockID(w); id != "" {
+			return id
+		}
+	}
+	for _, w := range view.Windows {
+		if id := firstTerminalBlockID(w); id != "" {
+			return id
+		}
+	}
+	return ""
+}
+
+func windowHasTerminalBlock(w Window, blockID string) bool {
+	for _, l := range w.Layers {
+		for _, b := range l.Blocks {
+			if b.BlockID == blockID && isTerminalBlock(b) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func firstTerminalBlockID(w Window) string {
+	for _, l := range w.Layers {
+		for _, b := range l.Blocks {
+			if isTerminalBlock(b) && b.BlockID != "" {
+				return b.BlockID
+			}
+		}
+	}
+	return ""
+}
+
+func normalizeRexPwd(raw string) string {
+	if strings.HasPrefix(raw, "file://") {
+		u, err := url.Parse(raw)
+		if err != nil || u.Path == "" {
+			return ""
+		}
+		return filepath.Clean(u.Path)
+	}
+	return filepath.Clean(raw)
 }
 
 // Attach bootstraps the pane with FormatVT and relays live PTY deltas

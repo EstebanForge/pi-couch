@@ -60,6 +60,15 @@ func matchSpace(spaces []driver.Space, dir string, resolve bool) (driver.Space, 
 			dir = filepath.Clean(r)
 		}
 	}
+	home, _ := os.UserHomeDir()
+	if home != "" {
+		home = filepath.Clean(home)
+		if resolve {
+			if r, err := filepath.EvalSymlinks(home); err == nil {
+				home = filepath.Clean(r)
+			}
+		}
+	}
 	var best driver.Space
 	bestFolder := ""
 	found := false
@@ -72,6 +81,9 @@ func matchSpace(spaces []driver.Space, dir string, resolve bool) (driver.Space, 
 			if r, err := filepath.EvalSymlinks(folder); err == nil {
 				folder = filepath.Clean(r)
 			}
+		}
+		if home != "" && folder == home {
+			continue
 		}
 		if folder != dir && !strings.HasPrefix(dir, folder+string(filepath.Separator)) {
 			continue
@@ -312,10 +324,15 @@ func (a *app) spacesSoon(ctx context.Context) []driver.Space {
 }
 
 // spaceLabels builds the adoption labels that place a spawn inside
-// the app's space tree: herdr.space plus the space's first tab. No
-// tab in the doc means no labels: an id the app does not know would
-// spawn a stray unnamed space, and the folder alone is honest.
+// the active multiplexer's container: herdr.space + herdr.tab under hc
+// (no tab in the doc means no labels), or rex.session under rex.
 func (a *app) spaceLabels(s driver.Space) map[string]string {
+	if a.driverName == "rex" {
+		if s.ID == "" {
+			return nil
+		}
+		return map[string]string{"rex.session": s.ID}
+	}
 	if s.FirstTab == "" {
 		return nil
 	}

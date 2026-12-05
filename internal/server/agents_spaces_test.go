@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EstebanForge/couch-pi/internal/driver"
 	"github.com/EstebanForge/couch-pi/internal/hc"
 )
 
@@ -736,5 +737,97 @@ func TestEnsureTurnStartedHCCannotReprompt(t *testing.T) {
 	a.ensureTurnStartedHC(context.Background(), "t1", "tell me a story")
 	if n := len(f.keyLog()); n != 0 {
 		t.Fatalf("keys = %d, want 0", n)
+	}
+}
+
+type rexSpaceStub struct {
+	driver.Driver
+	spaces     []driver.Space
+	spawnCalls []map[string]string
+	session    string
+}
+
+func (s *rexSpaceStub) Spaces(context.Context) ([]driver.Space, error) {
+	return s.spaces, nil
+}
+
+func (s *rexSpaceStub) Spawn(_ context.Context, _, _ string, _ []string, labels map[string]string) (driver.Terminal, error) {
+	cp := map[string]string{}
+	for k, v := range labels {
+		cp[k] = v
+	}
+	s.spawnCalls = append(s.spawnCalls, cp)
+	return driver.Terminal{Address: "session:new/block:1"}, nil
+}
+
+func (s *rexSpaceStub) Prompt(context.Context, string, string) error { return nil }
+
+func (s *rexSpaceStub) SessionLabel(string) (string, bool) {
+	return s.session, s.session != ""
+}
+
+func TestAPIAgentsRexSessionCreateAndInfer(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	proj := filepath.Join(home, "proj")
+	sub := filepath.Join(proj, "sub")
+	other := filepath.Join(home, "other")
+	for _, d := range []string{sub, other} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sessPath := filepath.Join(t.TempDir(), "s.jsonl")
+	if err := os.WriteFile(sessPath, []byte(`{"type":"session","id":"s"}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	stub := &rexSpaceStub{
+		spaces: []driver.Space{
+			{ID: "session:home", Name: "home-shell", Folder: home},
+			{ID: "session:proj", Name: "proj", Folder: proj},
+		},
+		session: sessPath,
+	}
+	a, _ := hcDialogApp(t)
+	a.drv = stub
+	a.driverName = "rex"
+
+	// 1. /api/spaces returns rex sessions.
+	rec := httptest.NewRecorder()
+	a.apiSpaces(rec, httptest.NewRequest(http.MethodGet, "/api/spaces", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("spaces code = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. space_id passes rex.session label.
+	rec = hcPost(t, a, "/api/agents", "", map[string]any{"space_id": "session:proj", "prompt": "hi"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("space_id create = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. cwd under proj infers rex.session=session:proj.
+	rec = hcPost(t, a, "/api/agents", "", map[string]any{"cwd": sub, "prompt": "hi"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("cwd create = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 4. cwd under other does NOT infer session:home.
+	rec = hcPost(t, a, "/api/agents", "", map[string]any{"cwd": other, "prompt": "hi"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("other cwd create = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	if len(stub.spawnCalls) != 3 {
+		t.Fatalf("spawnCalls = %d, want 3", len(stub.spawnCalls))
+	}
+	if stub.spawnCalls[0]["rex.session"] != "session:proj" {
+		t.Fatalf("call 0 labels = %+v", stub.spawnCalls[0])
+	}
+	if stub.spawnCalls[1]["rex.session"] != "session:proj" {
+		t.Fatalf("call 1 labels = %+v", stub.spawnCalls[1])
+	}
+	if stub.spawnCalls[2]["rex.session"] != "" {
+		t.Fatalf("call 2 labels = %+v (home session should not adopt)", stub.spawnCalls[2])
 	}
 }

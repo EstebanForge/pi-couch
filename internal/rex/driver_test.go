@@ -446,3 +446,208 @@ func TestDriverLongSessionPathUsesFileLabel(t *testing.T) {
 		t.Fatalf("expected compacted pi.file label, got %v", lbls)
 	}
 }
+
+func TestSpacesListsRexSessionsAndPwd(t *testing.T) {
+	_, d := startDriverTest(t, func(method string, payload json.RawMessage) (any, *Error) {
+		switch method {
+		case "session.list":
+			return map[string]any{
+				"sessions": []map[string]any{
+					{"session_id": "session:s1", "label": "proj-one"},
+					{"session_id": "session:s2", "label": "proj-two"},
+					{"session_id": "session:empty", "label": "empty-sess"},
+				},
+			}, nil
+		case "session.attach", "session.view":
+			var p struct {
+				SessionID string `json:"session_id"`
+			}
+			_ = json.Unmarshal(payload, &p)
+			wrap := func(v map[string]any) any {
+				if method == "session.attach" {
+					return map[string]any{"client_id": "c1", "view": v}
+				}
+				return v
+			}
+			switch p.SessionID {
+			case "session:s1":
+				return wrap(map[string]any{
+					"revision": 1, "session_id": "session:s1", "label": "proj-one",
+					"active_window_id": "w2",
+					"windows": []any{
+						map[string]any{
+							"window_id": "w1", "focused_block_id": "b1",
+							"layers": []any{map[string]any{"layer_id": "l1", "blocks": []any{
+								map[string]any{"block_id": "b1", "creator_name": "com.superlogical.terminal", "flavor": "com.superlogical.terminal.shell"},
+							}}},
+						},
+						map[string]any{
+							"window_id": "w2", "focused_block_id": "b2",
+							"layers": []any{map[string]any{"layer_id": "l2", "blocks": []any{
+								map[string]any{"block_id": "b2", "creator_name": "com.superlogical.terminal", "flavor": "com.superlogical.terminal.shell"},
+							}}},
+						},
+					},
+				}), nil
+			case "session:s2":
+				return wrap(map[string]any{
+					"revision": 1, "session_id": "session:s2", "label": "proj-two",
+					"windows": []any{map[string]any{
+						"window_id": "w3",
+						"layers": []any{map[string]any{"layer_id": "l3", "blocks": []any{
+							map[string]any{"block_id": "b3", "creator_name": "com.superlogical.terminal", "flavor": "com.superlogical.terminal.shell"},
+						}}},
+					}},
+				}), nil
+			default:
+				return wrap(map[string]any{
+					"revision": 1, "session_id": "session:empty", "label": "empty-sess",
+					"windows": []any{},
+				}), nil
+			}
+		case "block.method":
+			var p struct {
+				SessionID string `json:"session_id"`
+				BlockID   string `json:"block_id"`
+				Method    string `json:"method"`
+			}
+			_ = json.Unmarshal(payload, &p)
+			if p.Method == "pwd" {
+				switch p.BlockID {
+				case "b2":
+					return map[string]any{"pwd": "file://host/home/esteban/Dev/proj%20one/"}, nil
+				case "b3":
+					return map[string]any{"pwd": "/home/esteban/Dev/proj-two"}, nil
+				}
+			}
+		}
+		return map[string]any{}, nil
+	})
+
+	spaces, err := d.Spaces(context.Background())
+	if err != nil {
+		t.Fatalf("Spaces: %v", err)
+	}
+	if len(spaces) != 3 {
+		t.Fatalf("Spaces len = %d, want 3: %+v", len(spaces), spaces)
+	}
+	if spaces[0].ID != "session:s1" || spaces[0].Name != "proj-one" || spaces[0].Folder != "/home/esteban/Dev/proj one" {
+		t.Fatalf("spaces[0] = %+v", spaces[0])
+	}
+	if spaces[1].ID != "session:s2" || spaces[1].Name != "proj-two" || spaces[1].Folder != "/home/esteban/Dev/proj-two" {
+		t.Fatalf("spaces[1] = %+v", spaces[1])
+	}
+	if spaces[2].ID != "session:empty" || spaces[2].Name != "empty-sess" || spaces[2].Folder != "" {
+		t.Fatalf("spaces[2] = %+v", spaces[2])
+	}
+}
+
+func TestSpawnIntoExistingSessionUsesNewWindow(t *testing.T) {
+	var mu sync.Mutex
+	var createdSession, hasW2 bool
+	var newWinSession, newWinLabel string
+	var closedBlocks, destroyed []string
+
+	f, d := startDriverTest(t, func(method string, payload json.RawMessage) (any, *Error) {
+		switch method {
+		case "session.list":
+			return map[string]any{"sessions": []map[string]any{{"session_id": "session:s1", "label": "work"}}}, nil
+		case "session.attach":
+			mu.Lock()
+			w2 := hasW2
+			mu.Unlock()
+			windows := []any{map[string]any{
+				"window_id": "w1",
+				"layers": []any{map[string]any{"layer_id": "l1", "blocks": []any{
+					map[string]any{"block_id": "b1", "creator_name": "com.superlogical.terminal", "flavor": "com.superlogical.terminal.shell"},
+				}}},
+			}}
+			if w2 {
+				windows = append(windows, map[string]any{
+					"window_id": "w2",
+					"layers": []any{map[string]any{"layer_id": "l2", "blocks": []any{
+						map[string]any{"block_id": "block:w2", "creator_name": "com.superlogical.terminal", "flavor": "com.superlogical.terminal.shell"},
+					}}},
+				})
+			}
+			return map[string]any{"client_id": "c1", "view": map[string]any{
+				"revision": 1, "session_id": "session:s1", "label": "work",
+				"windows": windows,
+			}}, nil
+		case "session.create":
+			mu.Lock()
+			createdSession = true
+			mu.Unlock()
+			return map[string]any{}, nil
+		case "session.new_window":
+			var p struct {
+				SessionID   string `json:"session_id"`
+				WindowLabel string `json:"window_label"`
+			}
+			_ = json.Unmarshal(payload, &p)
+			mu.Lock()
+			hasW2 = true
+			newWinSession = p.SessionID
+			newWinLabel = p.WindowLabel
+			mu.Unlock()
+			return map[string]any{"window_id": "w2", "block_ids": []string{"block:w2"}, "revision": 2}, nil
+		case "block.close":
+			var p struct {
+				BlockID string `json:"block_id"`
+			}
+			_ = json.Unmarshal(payload, &p)
+			mu.Lock()
+			closedBlocks = append(closedBlocks, p.BlockID)
+			mu.Unlock()
+			return map[string]any{}, nil
+		case "session.destroy":
+			var p struct {
+				SessionID string `json:"session_id"`
+			}
+			_ = json.Unmarshal(payload, &p)
+			mu.Lock()
+			destroyed = append(destroyed, p.SessionID)
+			mu.Unlock()
+			return map[string]any{}, nil
+		}
+		return map[string]any{}, nil
+	})
+
+	go func() {
+		time.Sleep(30 * time.Millisecond)
+		f.pushEvent(t, `{"type":"session_event","payload":{"session_id":"session:s1","event":{"type":"block_event","payload":{"block_id":"block:w2","name":"program_status_changed","payload":{"state":"idle"}}}}}`)
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	term, err := d.Spawn(ctx, "/tmp", "proj", nil, map[string]string{"rex.session": "session:s1"})
+	if err != nil {
+		t.Fatalf("Spawn into session: %v", err)
+	}
+	if term.Address != "session:s1/block:w2" {
+		t.Fatalf("addr = %q, want session:s1/block:w2", term.Address)
+	}
+	mu.Lock()
+	cs, nws, nwl := createdSession, newWinSession, newWinLabel
+	mu.Unlock()
+	if cs {
+		t.Fatal("Spawn into rex.session called session.create")
+	}
+	if nws != "session:s1" || nwl != "proj" {
+		t.Fatalf("session.new_window = (%q, %q)", nws, nwl)
+	}
+
+	if err := d.Discard(context.Background(), term.Address); err != nil {
+		t.Fatalf("Discard: %v", err)
+	}
+	mu.Lock()
+	cb := append([]string(nil), closedBlocks...)
+	ds := append([]string(nil), destroyed...)
+	mu.Unlock()
+	if len(ds) != 0 {
+		t.Fatalf("Discard on adopted block destroyed session: %v", ds)
+	}
+	if len(cb) != 1 || cb[0] != "block:w2" {
+		t.Fatalf("Discard closed blocks = %v, want [block:w2]", cb)
+	}
+}

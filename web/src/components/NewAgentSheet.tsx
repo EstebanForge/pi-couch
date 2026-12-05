@@ -13,10 +13,11 @@ import { Spinner } from "./Spinner";
 export function NewAgentSheet({ opened, onClose }: { opened: boolean; onClose: () => void }) {
 	useSheetBack(opened, onClose);
 	const [spaces, setSpaces] = useState<Space[] | null>(null);
-	const [hasSpaces, setHasSpaces] = useState(true);
+	const [isRex, setIsRex] = useState(false);
 	const [folder, setFolder] = useState("");
 	const [wsOpen, setWsOpen] = useState(false);
 	const [picked, setPicked] = useState("");
+	const [spawnMode, setSpawnMode] = useState<"space" | "folder">("folder");
 	const [fields, setFields] = useState<LaunchFields>({ body: "", uploading: false });
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -27,30 +28,37 @@ export function NewAgentSheet({ opened, onClose }: { opened: boolean; onClose: (
 		setFolder("");
 		setWsOpen(false);
 		setPicked("");
+		setSpawnMode("folder");
 		setFields({ body: "", uploading: false });
 		setBusy(false);
 		setError("");
-		getDriver().then((d) => {
-			const supportsSpaces = d !== "rex";
-			setHasSpaces(supportsSpaces);
-			if (supportsSpaces) {
-				getSpaces()
-					.then(setSpaces)
-					.catch(() => setSpaces([]));
-			}
-		});
+		getDriver().then((d) => setIsRex(d === "rex"));
+		getSpaces()
+			.then(setSpaces)
+			.catch(() => setSpaces([]));
 	}, [opened]);
 
 	const pickedSpace = (spaces ?? []).find((w) => w.id === picked);
+	const noun = isRex ? "session" : "space";
+
+	const handlePathChange = (next: string) => {
+		setFolder((prev) => {
+			if (prev !== "" && prev !== next) {
+				setSpawnMode("folder");
+			}
+			return next;
+		});
+	};
 
 	const create = () => {
 		if (!fields.body.trim() || fields.uploading || busy) return;
 		if (!picked && !folder) return;
 		setBusy(true);
 		setError("");
-		const req = folder
-			? createAgent(folder, fields.body, fields.model, fields.thinking)
-			: createAgentInSpace(picked, fields.body, fields.model, fields.thinking);
+		const req =
+			spawnMode === "space" && picked
+				? createAgentInSpace(picked, fields.body, fields.model, fields.thinking)
+				: createAgent(folder, fields.body, fields.model, fields.thinking);
 		req
 			.then(({ key }) => {
 				navigate(`/sessions/${encodeURIComponent(key)}`);
@@ -72,59 +80,62 @@ export function NewAgentSheet({ opened, onClose }: { opened: boolean; onClose: (
 				<div className="mx-auto mb-1 h-1.5 w-12 rounded-full bg-base-content/25" />
 				<div className="text-[13px] font-bold tracking-wider text-muted uppercase">New agent</div>
 
-				{hasSpaces && (
-					<>
-						<button
-							type="button"
-							disabled={busy}
-							onClick={() => setWsOpen(!wsOpen)}
-							className="press-scale flex min-h-[46px] items-center gap-2 rounded-2xl border border-base-content/10 bg-base-300/80 px-3.5 text-[14.5px] font-medium shadow-surface-sm active:bg-base-300"
-						>
-							<span className="truncate">
-								{pickedSpace ? `${pickedSpace.name} · ${pickedSpace.folder}` : "Pick a space"}
-							</span>
-							<FaCaretDown size={12} className="ml-auto shrink-0 text-muted" />
-						</button>
+				<button
+					type="button"
+					disabled={busy}
+					onClick={() => setWsOpen(!wsOpen)}
+					className="press-scale flex min-h-[46px] items-center gap-2 rounded-2xl border border-base-content/10 bg-base-300/80 px-3.5 text-[14.5px] font-medium shadow-surface-sm active:bg-base-300"
+				>
+					<span className="truncate">
+						{pickedSpace
+							? pickedSpace.folder
+								? `${pickedSpace.name} · ${pickedSpace.folder}`
+								: pickedSpace.name
+							: `Pick a ${noun}`}
+					</span>
+					<FaCaretDown size={12} className="ml-auto shrink-0 text-muted" />
+				</button>
 
-						{wsOpen && (
-							<div className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-2xl border border-base-content/10 bg-base-300/80 p-1.5 shadow-surface-sm">
-								{spaces === null && (
-									<div className="flex items-center justify-center py-4">
-										<Spinner size={14} />
-									</div>
-								)}
-								{spaces !== null && spaces.length === 0 && (
-									<div className="px-3 py-2 text-[13px] text-muted">No spaces yet</div>
-								)}
-								{(spaces ?? []).map((w) => (
-									<button
-										key={w.id}
-										type="button"
-										disabled={busy}
-										onClick={() => {
-											setPicked(w.id);
-											setWsOpen(false);
-										}}
-										className={`press-scale flex w-full flex-col rounded-xl px-3 py-2 text-left text-[14px] transition-colors ${
-											picked === w.id
-												? "bg-primary/20 font-semibold text-primary"
-												: "text-base-content active:bg-base-200"
-										}`}
-									>
-										<span className="truncate">{w.name}</span>
-										<span className="truncate font-mono text-[11px] text-muted">{w.folder}</span>
-									</button>
-								))}
+				{wsOpen && (
+					<div className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-2xl border border-base-content/10 bg-base-300/80 p-1.5 shadow-surface-sm">
+						{spaces === null && (
+							<div className="flex items-center justify-center py-4">
+								<Spinner size={14} />
 							</div>
 						)}
-
-						<div className="pt-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
-							Or browse any folder. A picked folder overrides the space.
-						</div>
-					</>
+						{spaces !== null && spaces.length === 0 && (
+							<div className="px-3 py-2 text-[13px] text-muted">No {noun}s yet</div>
+						)}
+						{(spaces ?? []).map((w) => (
+							<button
+								key={w.id}
+								type="button"
+								disabled={busy}
+								onClick={() => {
+									setPicked(w.id);
+									setSpawnMode("space");
+									setWsOpen(false);
+								}}
+								className={`press-scale flex w-full flex-col rounded-xl px-3 py-2 text-left text-[14px] transition-colors ${
+									picked === w.id
+										? "bg-primary/20 font-semibold text-primary"
+										: "text-base-content active:bg-base-200"
+								}`}
+							>
+								<span className="truncate">{w.name}</span>
+								{w.folder && (
+									<span className="truncate font-mono text-[11px] text-muted">{w.folder}</span>
+								)}
+							</button>
+						))}
+					</div>
 				)}
 
-				<DirBrowser onPathChange={setFolder} disabled={busy} />
+				<div className="pt-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
+					Or browse any folder. A picked folder overrides the {noun}.
+				</div>
+
+				<DirBrowser onPathChange={handlePathChange} disabled={busy} />
 
 				<AgentLauncherFields opened={opened} busy={busy} onChange={setFields} />
 
