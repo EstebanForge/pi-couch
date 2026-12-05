@@ -226,7 +226,7 @@ class MainActivity : Activity() {
 
     private fun deviceHostname(): String {
         val model = android.os.Build.MODEL.lowercase().filter { it.isLetterOrDigit() }
-        return "couch-pi-" + if (model.isEmpty()) "android" else model.take(16)
+        return "pi-couch-" + if (model.isEmpty()) "android" else model.take(16)
     }
 
     // First-launch card: enter the server URL, then connect.
