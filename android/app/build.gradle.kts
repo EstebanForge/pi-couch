@@ -23,8 +23,8 @@ android {
         applicationId = "com.estebanforge.couchpi"
         minSdk = 32
         targetSdk = 35
-        versionCode = 15
-        versionName = "20261111"
+        versionCode = 17
+        versionName = "20261205"
     }
 
     signingConfigs {
@@ -57,5 +57,6 @@ android {
 }
 
 dependencies {
+	implementation(files("libs/couchtsnet.aar"))
     testImplementation("junit:junit:4.13.2")
 }

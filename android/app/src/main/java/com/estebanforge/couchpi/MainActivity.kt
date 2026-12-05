@@ -42,7 +42,11 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.CheckBox
+import kotlin.concurrent.thread
 import org.json.JSONObject
+import tsbridge.Tsbridge
+
 
 // ADR-0003: one Activity, one WebView, full-screen. An icon and a container,
 // nothing more: no IPC bridge, no bundled assets, no FCM. The URL is set on
@@ -72,19 +76,164 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val saved = prefs.getString(PREF_URL, null)
-        if (saved == null) {
-            setContentView(firstRunView())
+        val embeddedOn = prefs.getBoolean(PREF_EMBEDDED, false)
+        if (embeddedOn) {
+            // ADR-0016: embedded mode authenticates by tailnet identity;
+            // no token entry stands between the app and the sessions list.
+            showEmbedded()
         } else {
-            attachWeb(saved)
+            val saved = prefs.getString(PREF_URL, null)
+            if (saved == null) {
+                setContentView(firstRunView())
+            } else {
+                attachWeb(saved)
+            }
         }
+    }
+
+    // ADR-0015: the embedded-tailnet card. Owns the tunnel lifecycle in
+    // the UI: auto-starts on entry, polls login to completion, and hands
+    // the WebView a stable loopback origin. The foreground service keeps
+    // the process alive after the card goes away.
+    private var embeddedStatus: TextView? = null
+
+    private fun showEmbedded() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(24), dp(28), dp(24))
+        }
+        content.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_foreground)
+            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96))
+        })
+        content.addView(TextView(this).apply {
+            text = "Pi Couch — embedded tailnet"
+            textSize = 20f
+            setTextColor(Color.parseColor("#d7deea"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) }
+        })
+        val status = TextView(this).apply {
+            textSize = 15f
+            setTextColor(Color.parseColor("#62747f"))
+            setPadding(dp(8), dp(16), dp(8), dp(8))
+        }
+        embeddedStatus = status
+        content.addView(status)
+        val stop = Button(this).apply {
+            text = "Stop tunnel"
+            isAllCaps = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(16) }
+        }
+        content.addView(stop)
+        val signOut = TextView(this).apply {
+            text = "Sign out (forgets the tailnet device)"
+            textSize = 13f
+            setTextColor(Color.parseColor("#62747f"))
+            setPadding(dp(4), dp(16), dp(4), dp(4))
+        }
+        content.addView(signOut)
+        stop.setOnClickListener {
+            thread { Tsbridge.stop() }
+            TsnetService.stop(this)
+            prefs.edit().putBoolean(PREF_EMBEDDED, false).apply()
+            embeddedStatus = null
+            setContentView(firstRunView())
+        }
+        signOut.setOnClickListener {
+            val dir = filesDir.absolutePath + "/tsnet"
+            thread { Tsbridge.signOut(dir) }
+            TsnetService.stop(this)
+            prefs.edit().putBoolean(PREF_EMBEDDED, false).apply()
+            embeddedStatus = null
+            setContentView(firstRunView())
+        }
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#0b1c24"))
+            isFillViewport = true
+        }.also {
+            it.addView(
+                content,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        })
+        startEmbedded()
+    }
+
+    private fun setEmbeddedStatus(text: String) {
+        runOnUiThread { embeddedStatus?.text = text }
+    }
+
+    private fun startEmbedded() {
+        val port = prefs.getString(PREF_PORT, null)?.toLongOrNull() ?: DEFAULT_PORT
+        val dir = filesDir.absolutePath + "/tsnet"
+        TsnetService.start(this)
+        setEmbeddedStatus("Starting tunnel…")
+        thread {
+            try {
+                Tsbridge.start(dir, deviceHostname(), UPSTREAM, port)
+                var st = Tsbridge.state()
+                if (st == "NeedsLogin") {
+                    // AuthURL appears seconds after Start; poll for it,
+                    // then wait out the browser approval the same way the
+                    // desktop spike did, wiping state on the known
+                    // stale-registration failure mode.
+                    var url = ""
+                    for (i in 1..15) {
+                        url = Tsbridge.loginURL()
+                        if (url.isNotEmpty() || Tsbridge.state() != "NeedsLogin") break
+                        Thread.sleep(2000)
+                    }
+                    if (url.isNotEmpty()) {
+                        setEmbeddedStatus("Waiting for sign-in…")
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        for (i in 1..90) {
+                            Thread.sleep(2000)
+                            st = Tsbridge.state()
+                            if (st == "Running") break
+                            if (i == 45 && st == "NeedsLogin") {
+                                setEmbeddedStatus("Sign-in stalled; reissuing…")
+                                Tsbridge.stop()
+                                java.io.File(dir).deleteRecursively()
+                                Tsbridge.start(dir, deviceHostname(), UPSTREAM, port)
+                                val u2 = Tsbridge.loginURL()
+                                if (u2.isNotEmpty()) {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u2)))
+                                }
+                            }
+                        }
+                    }
+                }
+                st = Tsbridge.state()
+                if (st == "Running") {
+                    setEmbeddedStatus("Connected")
+                    runOnUiThread { attachWeb("http://127.0.0.1:$port") }
+                } else {
+                    setEmbeddedStatus("Tunnel stuck in $st — tap Stop and retry")
+                }
+            } catch (e: Exception) {
+                setEmbeddedStatus("Tunnel error: ${e.message}")
+            }
+        }
+    }
+
+    private fun deviceHostname(): String {
+        val model = android.os.Build.MODEL.lowercase().filter { it.isLetterOrDigit() }
+        return "couch-pi-" + if (model.isEmpty()) "android" else model.take(16)
     }
 
     // First-launch card: enter the server URL, then connect.
     // Native because the WebView needs the URL before it can load anything;
     // styled after the app's default cobalt scheme since it paints before
     // any web theme could.
-    private fun firstRunView(): View {
+    private fun firstRunView(preselectEmbedded: Boolean = false): View {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -186,8 +335,26 @@ class MainActivity : Activity() {
             ).apply { topMargin = dp(12) }
         }
         content.addView(tokenInput)
+        // ADR-0016: embedded mode runs its own tailnet node and a loopback
+        // proxy; admission rides the device's tailnet identity, so the
+        // URL and token inputs are the manual-mode path only.
+        val embedded = CheckBox(this).apply {
+            text = "Use the embedded tailnet (no token needed)"
+            textSize = 14f
+            setTextColor(Color.parseColor("#62747f"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(14) }
+        }
+        content.addView(embedded)
         advanced.setOnClickListener {
             portRow.visibility = if (portRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        embedded.isChecked = preselectEmbedded
+        embedded.setOnCheckedChangeListener { _, checked ->
+            input.visibility = if (checked) View.GONE else View.VISIBLE
+            tokenInput.visibility = if (checked) View.GONE else View.VISIBLE
+            if (checked) portRow.visibility = View.VISIBLE
         }
         val connect = Button(this).apply {
             text = getString(R.string.connect)
@@ -204,6 +371,14 @@ class MainActivity : Activity() {
         }
         content.addView(connect)
         connect.setOnClickListener {
+            if (embedded.isChecked) {
+                prefs.edit()
+                    .putBoolean(PREF_EMBEDDED, true)
+                    .putString(PREF_PORT, portInput.text.toString().trim())
+                    .apply()
+                showEmbedded()
+                return@setOnClickListener
+            }
             // The Tailscale app's copy button hands over a bare MagicDNS
             // name; scheme and port are ours to compose.
             val host = input.text.toString().trim().trimEnd('/')
@@ -543,6 +718,13 @@ class MainActivity : Activity() {
                     startProbe()
                     return true
                 }
+                // ADR-0015: opt into the embedded tailnet from the error card.
+                // The token lives only behind the Connect button's check,
+                // so land on setup instead of writing prefs blind.
+                if (request.url.scheme == EMBEDDED_SCHEME) {
+                    setContentView(firstRunView(preselectEmbedded = true))
+                    return true
+                }
                 if (!NavGuard.opensExternally(serverUrl, request.url.toString())) return false
                 openExternally(request.url)
                 return true
@@ -675,7 +857,10 @@ class MainActivity : Activity() {
             "<p id='s' style='opacity:0.6;font-size:0.9em'>Reconnecting — check the tailnet.</p>" +
             "<p><button id='b' onclick=\"location.href='" + PROBE_URL + "'\" " +
             "style='margin-top:16px;padding:10px 24px;border-radius:8px;border:0;" +
-            "background:#4d9abf;color:#0f1115'>Reload</button></p></div></body></html>"
+            "background:#4d9abf;color:#0f1115'>Reload</button></p>" +
+            "<p><a onclick=\"location.href='" + EMBEDDED_URL + "'\" " +
+            "style='color:#4d9abf;cursor:pointer'>Use the embedded tailnet instead</a></p>" +
+            "</div></body></html>"
         return body
     }
 
@@ -730,9 +915,16 @@ class MainActivity : Activity() {
     private companion object {
         // Tailscale serve fronts the loopback-only Go server; the tailnet is
         // the boundary (project P1). Same URL works on LAN and off-site.
-        // :8443 — Wicket stacks publish 0.0.0.0:443 machine-wide.
+        // :48443 — the live serve port (moved from 8443 on 2026-10-26).
         const val PREF_URL = "url"
         const val speechReq = 7002
+
+        // ADR-0015 embedded mode: token required, fixed loopback port for
+        // a stable WebView origin, pinned upstream per decision 2.
+        const val PREF_EMBEDDED = "embedded"
+        const val PREF_PORT = "proxy_port"
+        const val DEFAULT_PORT = 7831L
+        const val UPSTREAM = "https://attd-zenless.chimera-locrian.ts.net:48443"
 
         private const val TAG = "CouchPiSpeech"
 
@@ -741,6 +933,8 @@ class MainActivity : Activity() {
         // driving the WebView into a dead tunnel again.
         const val PROBE_SCHEME = "couchpi-probe"
         const val PROBE_URL = "$PROBE_SCHEME://reload"
+        const val EMBEDDED_SCHEME = "couchpi-embedded"
+        const val EMBEDDED_URL = "$EMBEDDED_SCHEME://setup"
         const val WEB_TAG = "CouchPiWeb"
     }
 }

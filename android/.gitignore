@@ -5,3 +5,5 @@ app/build/
 
 keystore.properties
 keystore.jks
+
+app/libs/*.aar

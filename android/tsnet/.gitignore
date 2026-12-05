@@ -1,0 +1,6 @@
+# The gomobile tsnet module behind the Android embedded-tailnet AAR
+# (ADR-0015). Build artifacts and the 32 MB vendored tree stay out of
+# git; see README.md for the exact reconstruction recipe.
+couchtsnet.aar
+couchtsnet-sources.jar
+tailscale-patched/
