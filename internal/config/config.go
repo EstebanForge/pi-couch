@@ -51,6 +51,11 @@ type Config struct {
 	// Override the rex socket path. Empty uses REX_SOCKET, else
 	// $XDG_RUNTIME_DIR/rex/server.sock.
 	RexSocket string `toml:"rex_socket"`
+	// Unix socket for the tailscale-serve door (ADR-0016): a 0600 socket
+	// serving the same routes, where the serve-injected
+	// Tailscale-App-Capabilities header admits tailnet-identity clients.
+	// Empty keeps the loopback TCP listener as the only door.
+	IdentitySocket string `toml:"identity_socket"`
 }
 
 // Defaults returns the config used when the file is absent or a key is

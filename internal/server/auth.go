@@ -20,12 +20,12 @@ func (a *app) auth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if a.tokenOK(r) {
-			next.ServeHTTP(w, r)
+		if !a.tokenOK(r) && !identityAdmitted(r) {
+			a.logger.Warn("denied request", "path", r.URL.Path)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		a.logger.Warn("denied request", "path", r.URL.Path)
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		next.ServeHTTP(w, r)
 	})
 }
 

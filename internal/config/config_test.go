@@ -162,6 +162,27 @@ func TestDriverParsesRexAndSocket(t *testing.T) {
 	}
 }
 
+func TestIdentitySocketParses(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "pi-couch")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(sub, "config.toml")
+	body := "identity_socket = \"/tmp/serve.sock\"\n"
+	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.IdentitySocket != "/tmp/serve.sock" {
+		t.Fatalf("cfg %+v", cfg)
+	}
+}
+
 func TestDriverDefaultsToHC(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(t.TempDir(), "absent"))
 	cfg, err := Load()

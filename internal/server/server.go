@@ -89,7 +89,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.I
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           a.guard(a.auth(a.routes())),
+		Handler:           a.guard(stripTailscaleHeaders(a.auth(a.routes()))),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	logger.Info("couch-pi listening", "addr", cfg.Addr)
@@ -102,13 +102,39 @@ func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.I
 	if dir, derr := store.Dir(); derr == nil {
 		update.ProveBoot(dir)
 	}
-	srvErr := make(chan error, 1)
+	srvErr := make(chan error, 2)
 	go func() {
 		err := srv.Serve(ln)
 		if !errors.Is(err, http.ErrServerClosed) {
 			srvErr <- err
 		}
 	}()
+	var identSrv *http.Server
+	if cfg.IdentitySocket != "" {
+		// ADR-0016: the serve door. Only this listener trusts the injected
+		// admission header; the socket's 0600 mode is what keeps a local
+		// process from presenting it.
+		path := cfg.IdentitySocket
+		if rmErr := os.Remove(path); rmErr != nil && !os.IsNotExist(rmErr) {
+			return rmErr
+		}
+		idLn, err := net.Listen("unix", path)
+		if err != nil {
+			return err
+		}
+		if err := os.Chmod(path, 0600); err != nil {
+			idLn.Close()
+			return err
+		}
+		identSrv = &http.Server{Handler: a.guard(a.auth(a.routes())), ReadHeaderTimeout: 5 * time.Second}
+		logger.Info("couch-pi identity socket listening", "path", path)
+		go func() {
+			err := identSrv.Serve(idLn)
+			if !errors.Is(err, http.ErrServerClosed) {
+				srvErr <- err
+			}
+		}()
+	}
 	select {
 	case err := <-srvErr:
 		return err
@@ -119,6 +145,11 @@ func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.I
 	defer cancel()
 	if err := srv.Shutdown(shutCtx); err != nil {
 		return srv.Close()
+	}
+	if identSrv != nil {
+		if err := identSrv.Shutdown(shutCtx); err != nil {
+			return identSrv.Close()
+		}
 	}
 	return nil
 }

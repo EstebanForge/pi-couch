@@ -67,3 +67,10 @@ hc_socket = ""
 # $XDG_RUNTIME_DIR/rex/server.sock. Only read when driver = "rex".
 #   rex_socket = "/run/user/1000/rex/server.sock"
 rex_socket = ""
+
+# ADR-0016 identity door for tailscale serve: a 0600 unix socket serving
+# the same routes, where the serve-injected Tailscale-User-Login header
+# admits tailnet members without a token. Point serve at it with
+#   tailscale serve --bg --https=48443 unix:<path>
+# Empty keeps the loopback TCP listener as the only door (token-gated).
+identity_socket = ""
