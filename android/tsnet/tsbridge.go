@@ -2,8 +2,9 @@
 // embedded tsnet node and the reverse proxy the WebView talks to.
 //
 // The proxy binds a fixed loopback port so the WebView origin stays
-// stable across launches, injects the bearer token on every forwarded
-// request, flushes every chunk (SSE), and dials only the pinned
+// stable across launches, injects the configured bearer token when one
+// is set (ADR-0016: empty by default, admission rides tailnet
+// identity), flushes every chunk (SSE), and dials only the pinned
 // upstream through the tailnet. Kotlin only starts and stops it.
 package tsbridge
 
@@ -74,7 +75,8 @@ func Start(stateDir, hostname, upstream string, port int) (string, error) {
 	s := &tsnet.Server{
 		Dir:      stateDir,
 		Hostname: hostname,
-		Logf:     func(string, ...any) {},
+		// Default Logf (stderr) is kept: the fd-2 trap captures tsnet's
+		// own lines, and silencing them here cost a diagnosis session.
 	}
 	if err := s.Start(); err != nil {
 		ln.Close()

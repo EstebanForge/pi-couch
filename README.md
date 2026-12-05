@@ -84,6 +84,8 @@ Restart the service if it was already up (`systemctl --user restart couch-pi`), 
 
 For the phone, grab the signed APK from the [releases](https://github.com/EstebanForge/pi-couch/releases/latest) page and sideload it. A mobile browser works fine too; the APK just behaves better with safe areas and a launcher icon. For updates I recommend [Obtainium](https://obtainium.imranr.dev/): point it at this repo and it installs new versions from the releases feed for you. The first-run screen asks for the server address: the MagicDNS name of your box, from the Tailscale app's device page, is exactly what it wants. If your server runs with a token, that same screen takes it.
 
+Two connection modes share that first-run screen. Manual mode is the plain WebView over the address you type (token cookie if your server wants one). **Embedded mode** — the checkbox — joins your tailnet directly: the phone registers as its own node (`pi-couch-<model>`), a loopback proxy forwards the WebView through it, and no OS VPN or token is needed. It needs the server running with `identity_socket` set in config.toml and `tailscale serve` pointed at that socket (ADR-0016); a token-gated server still works through manual mode. The first sign-in opens a browser once; after that the tunnel resumes on its own, and a foreground service keeps live sessions updating while the app is backgrounded.
+
 Building it yourself works too: `./gradlew assembleRelease` under `android/`. Without a signing keystore it falls back to a debug key, fine for a test install.
 
 ## Configuring it

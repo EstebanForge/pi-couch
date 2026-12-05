@@ -172,13 +172,21 @@ class MainActivity : Activity() {
     }
 
     private fun startEmbedded() {
-        val port = prefs.getString(PREF_PORT, null)?.toLongOrNull() ?: DEFAULT_PORT
+        val port = prefs.getString(PREF_PROXY_PORT, null)?.toLongOrNull() ?: DEFAULT_PORT
+        // The upstream is the user's own server address — the same value
+        // manual mode WebViews against. No compile-time default: a public
+        // install must never knock on someone else's door.
+        val upstream = prefs.getString(PREF_URL, null).orEmpty().trimEnd('/')
+        if (!upstream.startsWith("https://") && !upstream.startsWith("http://")) {
+            setEmbeddedStatus("Set your server URL first — tap Stop, enter it, connect again")
+            return
+        }
         val dir = filesDir.absolutePath + "/tsnet"
         TsnetService.start(this)
         setEmbeddedStatus("Starting tunnel…")
         thread {
             try {
-                Tsbridge.start(dir, deviceHostname(), UPSTREAM, port)
+                Tsbridge.start(dir, deviceHostname(), upstream, port)
                 var st = Tsbridge.state()
                 if (st == "NeedsLogin") {
                     // AuthURL appears seconds after Start; poll for it,
@@ -202,7 +210,7 @@ class MainActivity : Activity() {
                                 setEmbeddedStatus("Sign-in stalled; reissuing…")
                                 Tsbridge.stop()
                                 java.io.File(dir).deleteRecursively()
-                                Tsbridge.start(dir, deviceHostname(), UPSTREAM, port)
+                                Tsbridge.start(dir, deviceHostname(), upstream, port)
                                 val u2 = Tsbridge.loginURL()
                                 if (u2.isNotEmpty()) {
                                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u2)))
@@ -212,6 +220,18 @@ class MainActivity : Activity() {
                     }
                 }
                 st = Tsbridge.state()
+                if (st != "Running") {
+                    // ipn walks NeedsLogin → NoState → Starting → Running;
+                    // approval can land right where the wait loop ended.
+                    // Stay patient and attach the moment it turns up
+                    // instead of dead-ending on a transient state.
+                    setEmbeddedStatus("Finishing connection…")
+                    for (i in 1..120) {
+                        Thread.sleep(5000)
+                        st = Tsbridge.state()
+                        if (st == "Running") break
+                    }
+                }
                 if (st == "Running") {
                     setEmbeddedStatus("Connected")
                     runOnUiThread { attachWeb("http://127.0.0.1:$port") }
@@ -318,6 +338,38 @@ class MainActivity : Activity() {
         }
         portRow.addView(portInput)
         content.addView(portRow)
+        // Embedded mode needs a second port: the loopback proxy the app
+        // itself binds, distinct from the server's serve port above.
+        val proxyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) }
+        }
+        proxyRow.addView(TextView(this).apply {
+            text = "Local port"
+            textSize = 14f
+            setTextColor(Color.parseColor("#62747f"))
+        })
+        val proxyInput = EditText(this).apply {
+            setText(DEFAULT_PORT.toString())
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setTextColor(Color.parseColor("#d7deea"))
+            textSize = 14f
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#11242e"))
+                cornerRadius = dp(10).toFloat()
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(12)
+            }
+        }
+        proxyRow.addView(proxyInput)
+        content.addView(proxyRow)
         val tokenInput = EditText(this).apply {
             hint = "Access token (optional)"
             setSingleLine(true)
@@ -337,9 +389,11 @@ class MainActivity : Activity() {
         content.addView(tokenInput)
         // ADR-0016: embedded mode runs its own tailnet node and a loopback
         // proxy; admission rides the device's tailnet identity, so the
-        // URL and token inputs are the manual-mode path only.
+        // token input is the manual-mode path only. The server address is
+        // the same value in both modes: it is the WebView origin when
+        // manual and the proxy upstream when embedded.
         val embedded = CheckBox(this).apply {
-            text = "Use the embedded tailnet (no token needed)"
+            text = "Use the embedded tailnet (joins your tailnet directly)"
             textSize = 14f
             setTextColor(Color.parseColor("#62747f"))
             layoutParams = LinearLayout.LayoutParams(
@@ -352,8 +406,8 @@ class MainActivity : Activity() {
         }
         embedded.isChecked = preselectEmbedded
         embedded.setOnCheckedChangeListener { _, checked ->
-            input.visibility = if (checked) View.GONE else View.VISIBLE
             tokenInput.visibility = if (checked) View.GONE else View.VISIBLE
+            proxyRow.visibility = if (checked) View.VISIBLE else View.GONE
             if (checked) portRow.visibility = View.VISIBLE
         }
         val connect = Button(this).apply {
@@ -374,7 +428,7 @@ class MainActivity : Activity() {
             if (embedded.isChecked) {
                 prefs.edit()
                     .putBoolean(PREF_EMBEDDED, true)
-                    .putString(PREF_PORT, portInput.text.toString().trim())
+                    .putString(PREF_PROXY_PORT, proxyInput.text.toString().trim())
                     .apply()
                 showEmbedded()
                 return@setOnClickListener
@@ -919,12 +973,13 @@ class MainActivity : Activity() {
         const val PREF_URL = "url"
         const val speechReq = 7002
 
-        // ADR-0015 embedded mode: token required, fixed loopback port for
-        // a stable WebView origin, pinned upstream per decision 2.
+        // ADR-0015 embedded mode: the loopback port is a setting (stable
+        // WebView origin), the upstream is the user's own server address
+        // stored in PREF_URL — nothing compile-time, installs are public.
         const val PREF_EMBEDDED = "embedded"
-        const val PREF_PORT = "proxy_port"
+        const val PREF_TOKEN = "embedded_token"
+        const val PREF_PROXY_PORT = "proxy_port"
         const val DEFAULT_PORT = 7831L
-        const val UPSTREAM = "https://attd-zenless.chimera-locrian.ts.net:48443"
 
         private const val TAG = "CouchPiSpeech"
 
