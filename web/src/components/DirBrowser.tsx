@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type DirsResponse, getDirs } from "../api";
 import { FaTurnUp } from "./fa";
 
@@ -9,30 +9,37 @@ import { FaTurnUp } from "./fa";
 
 export function DirBrowser({
 	onPathChange,
+	opened,
 	disabled,
 }: {
 	onPathChange: (path: string) => void;
+	opened?: boolean;
 	disabled?: boolean;
 }) {
 	const [browse, setBrowse] = useState<DirsResponse | null>(null);
 	const [filter, setFilter] = useState("");
 	const [showHidden, setShowHidden] = useState(false);
 
-	const load = useCallback(
-		(path?: string) => {
-			getDirs(path)
-				.then((b) => {
-					setBrowse(b);
-					onPathChange(b.path);
-				})
-				.catch(() => setBrowse({ path: path ?? "", dirs: [], truncated: false }));
-		},
-		[onPathChange],
-	);
+	// The caller's callback is read through a ref so an inline
+	// onPathChange cannot resurrect the root load below mid-browse.
+	const onPathChangeRef = useRef(onPathChange);
+	onPathChangeRef.current = onPathChange;
 
+	const load = useCallback((path?: string) => {
+		getDirs(path)
+			.then((b) => {
+				setBrowse(b);
+				onPathChangeRef.current(b.path);
+			})
+			.catch(() => setBrowse({ path: path ?? "", dirs: [], truncated: false }));
+	}, []);
+
+	// Reload the root per activation (sheet open); `opened` stays
+	// undefined on always-mounted callers like Settings.
 	useEffect(() => {
+		if (opened === false) return;
 		load();
-	}, [load]);
+	}, [opened, load]);
 
 	const dirs = (browse?.dirs ?? []).filter(
 		(d) =>

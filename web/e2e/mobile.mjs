@@ -320,6 +320,37 @@ test("quick-create failure re-enables the sheet and retry opens the created sess
 	await page.screenshot(artifacts, "11-create-retried");
 });
 
+// The new-agent folder browser must navigate into a tapped folder and
+// hold there: a parent re-render (the folder report itself) used to
+// re-fire the root load and snap the listing back to home.
+test("new-agent folder browser enters a tapped folder and stays", async () => {
+	fixture.reset();
+	await open();
+	await page.waitFor("document.body.innerText.includes('Fixture session')", "home session row");
+	await page.tap('[aria-label="New agent"]');
+	await page.tapText("New agent");
+	await page.waitFor("document.body.innerText.includes('Pick a space')", "new agent sheet");
+	const pathLine =
+		"(() => [...document.querySelectorAll('div[title]')].map((d) => d.getAttribute('title')).find((t) => t && t.startsWith('/tmp')))()";
+	await page.waitFor(`${pathLine} === '/tmp/demo'`, "folder browser root listing");
+	await sleep(500); // let the sheet slide-up settle, or the touch lands stale
+	await page.screenshot(artifacts, "15-new-agent-root");
+	await page.tapText("project", "button", false);
+	await page.waitFor(`${pathLine} === '/tmp/demo/project'`, "tapped folder path");
+	await sleep(600);
+	assert.equal(
+		await page.evaluate(pathLine),
+		"/tmp/demo/project",
+		"the listing must stay on the tapped folder",
+	);
+	assert.equal(
+		await page.evaluate("document.body.innerText.includes('nested')"),
+		true,
+		"the tapped folder's children must render",
+	);
+	await page.screenshot(artifacts, "16-new-agent-inside-folder");
+});
+
 test("quick-create attachments keep the ten-file cap and three-upload limit", async () => {
 	fixture.reset();
 	await open();

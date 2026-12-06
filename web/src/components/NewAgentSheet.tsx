@@ -135,7 +135,7 @@ export function NewAgentSheet({ opened, onClose }: { opened: boolean; onClose: (
 					Or browse any folder. A picked folder overrides the {noun}.
 				</div>
 
-				<DirBrowser onPathChange={handlePathChange} disabled={busy} />
+				<DirBrowser onPathChange={handlePathChange} opened={opened} disabled={busy} />
 
 				<AgentLauncherFields opened={opened} busy={busy} onChange={setFields} />
 

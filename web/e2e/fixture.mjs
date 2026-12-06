@@ -84,6 +84,31 @@ export async function startFixture() {
 		rewinds: [],
 	};
 	const sessions = [structuredClone(demoSession)];
+
+	// A browsable tree for the folder picker: every listed dir answers with
+	// its own children, so a tap must change the listing.
+	const dirsTree = {
+		"/tmp": { path: "/tmp", dirs: [{ name: "demo", path: "/tmp/demo" }] },
+		"/tmp/demo": {
+			path: "/tmp/demo",
+			parent: "/tmp",
+			dirs: [{ name: "project", path: "/tmp/demo/project" }],
+		},
+		"/tmp/demo/project": {
+			path: "/tmp/demo/project",
+			parent: "/tmp/demo",
+			dirs: [{ name: "nested", path: "/tmp/demo/project/nested" }],
+		},
+		"/tmp/demo/project/nested": {
+			path: "/tmp/demo/project/nested",
+			parent: "/tmp/demo/project",
+			dirs: [],
+		},
+	};
+	const dirsListing = (queryPath) => ({
+		truncated: false,
+		...(dirsTree[queryPath] ?? dirsTree["/tmp/demo"]),
+	});
 	const transcriptStreams = new Set();
 	const sessionStreams = new Set();
 
@@ -144,7 +169,7 @@ export async function startFixture() {
 		state.metricsRequests = 0;
 		state.resetDelay = 0;
 		state.rewinds.length = 0;
-		sessions.splice(1);
+		sessions.splice(0, sessions.length, structuredClone(demoSession));
 	};
 	const closeDialog = () => {
 		state.dialog = null;
@@ -200,12 +225,7 @@ export async function startFixture() {
 				return;
 			}
 			if (path === "/api/dirs") {
-				json(res, 200, {
-					path: "/tmp/demo",
-					parent: "/tmp",
-					truncated: false,
-					dirs: [{ name: "project", path: "/tmp/demo/project" }],
-				});
+				json(res, 200, dirsListing(url.searchParams.get("path")));
 				return;
 			}
 			if (path === "/api/quotas") {

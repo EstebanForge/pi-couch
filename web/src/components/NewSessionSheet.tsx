@@ -57,7 +57,7 @@ export function NewSessionSheet({ opened, onClose }: { opened: boolean; onClose:
 					className="min-h-[44px] rounded-2xl border border-base-content/10 bg-base-300/70 px-3 text-[15px] outline-none placeholder:text-muted/60 focus:border-primary/60"
 				/>
 
-				<DirBrowser onPathChange={setPickedPath} disabled={busy} />
+				<DirBrowser onPathChange={setPickedPath} opened={opened} disabled={busy} />
 
 				<textarea
 					value={prompt}
