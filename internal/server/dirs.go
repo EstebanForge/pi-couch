@@ -67,7 +67,16 @@ func listDirs(home, target string) dirsResponse {
 		}
 		out = append(out, dirEntry{Name: e.Name(), Path: full})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	// Case-insensitive with a byte-wise tiebreak, so mixed-case names
+	// read alphabetically instead of capitals-first.
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i].Name, out[j].Name
+		la, lb := strings.ToLower(a), strings.ToLower(b)
+		if la != lb {
+			return la < lb
+		}
+		return a < b
+	})
 	resp := dirsResponse{Path: path, Dirs: out, Truncated: truncated}
 	if path != home {
 		resp.Parent = filepath.Dir(path)

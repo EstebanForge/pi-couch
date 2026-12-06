@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -90,6 +91,26 @@ func TestDirsListsInHomeSymlinks(t *testing.T) {
 	}
 	if len(names) != 2 || names[0] != "projects" || names[1] != "work" {
 		t.Fatalf("names %v, want projects + the in-home symlink, no dangling", names)
+	}
+}
+
+// Human alphabetical order ignores case: byte-wise sorting parks every
+// capitalized folder ahead of the lowercase ones.
+func TestDirsSortsCaseInsensitive(t *testing.T) {
+	home := t.TempDir()
+	for _, name := range []string{"Zeta", "apple", "Banana", "dev", "Archive"} {
+		if err := os.MkdirAll(filepath.Join(home, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := listDirs(home, home)
+	var names []string
+	for _, e := range d.Dirs {
+		names = append(names, e.Name)
+	}
+	want := []string{"apple", "Archive", "Banana", "dev", "Zeta"}
+	if !slices.Equal(names, want) {
+		t.Errorf("names %v, want %v", names, want)
 	}
 }
 
