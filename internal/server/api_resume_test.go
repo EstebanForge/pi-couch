@@ -150,8 +150,11 @@ func TestSessionResumeAdoptsTheSessionFolder(t *testing.T) {
 		t.Fatalf("run line = %q, want --session %s", line, path)
 	}
 	labels, _ := runs[0]["labels"].(map[string]any)
-	if labels["herdr.space"] != "spB" || labels["herdr.tab"] != "tbB" {
-		t.Fatalf("labels = %v, want the owning space spB/tbB", labels)
+	if labels["herdr.space"] != "spB" {
+		t.Fatalf("labels = %v, want the owning space spB", labels)
+	}
+	if _, has := labels["herdr.tab"]; has {
+		t.Fatalf("labels = %v, want no herdr.tab", labels)
 	}
 }
 

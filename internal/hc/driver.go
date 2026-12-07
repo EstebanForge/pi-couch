@@ -450,8 +450,8 @@ func (d *Driver) Stop(ctx context.Context, addr string) error {
 // report - the moment the TUI reads input. The line (never argv: a
 // template named "pi" would hijack the spawn) is built by shell
 // quoting each argument. Labels land on the terminal at creation,
-// which is how a spawn adopts into the app's space tree (herdr.space
-// and herdr.tab; ADR-0011).
+// which is how a spawn adopts into the app's space tree (herdr.space;
+// Herdr creates the tab; ADR-0011).
 func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, labels map[string]string) (driver.Terminal, error) {
 	parts := make([]string, 0, len(argv)+1)
 	parts = append(parts, "pi")

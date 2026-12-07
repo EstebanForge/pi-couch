@@ -27,3 +27,7 @@ ADR-0011 taught Couch Pi the herdr app's adoption contract: a terminal spawned w
 The first live probe exposed that the doc's `space.folder` fields had drifted: every space in the zenless doc carried a folder from an earlier layout (Quick→`~/Dev/EstebanForge/pi-couch`, EstebanForge→`~/Dev/Baluard`, Baluard→`~/Dev/EstebanForge/herdr-limon`, Wicket→`~/Dev/EstebanForge`) while the app's own per-tab `space-pin` blocks hold the maintained association (Quick→`~/Dev`, EstebanForge→`~/Dev/EstebanForge`, Baluard→`~/Dev/Baluard`, Wicket→`~/Dev/Wicket`). A folder field is written when a space is created and never maintained after.
 
 The match therefore runs on the space's effective folder (`Space.Dir` in `internal/hc/doc.go`): the folder from the space's own `space-pin` block when one exists, else the folder field. A pin matches its space with an optional machine prefix on the pin's reference (`machine/<id>`), and another space's pin is ignored. The same effective folder feeds the `space_id` spawn cwd, the Quick flow, and the sheet's display names, so one drifted field can no longer place a spawn in the wrong directory.
+
+## Amendment: fresh tab per spawn (2026-12-06)
+
+Clause 5's "the first tab at spawn time is the target" no longer holds: Couch Pi sends `herdr.space` only (ADR-0011 amendment), so every spawn lands in a fresh tab of the owning space instead of splitting the first tab's pane. Clause 2's tab tie-break stays as deterministic ordering only, and a tabless deepest match now labels `herdr.space` instead of spawning unplaced.

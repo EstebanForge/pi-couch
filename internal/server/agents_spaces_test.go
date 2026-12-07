@@ -130,8 +130,42 @@ func TestAPIAgentsSpawnIntoSpaceAdoptsLabels(t *testing.T) {
 		t.Fatalf("run cwd = %v, want the space folder %s", runs[0]["cwd"], proj)
 	}
 	labels, _ := runs[0]["labels"].(map[string]any)
-	if labels["herdr.space"] != "sp1" || labels["herdr.tab"] != "tb1" {
-		t.Fatalf("run labels = %v, want herdr.space=sp1 herdr.tab=tb1", labels)
+	if labels["herdr.space"] != "sp1" {
+		t.Fatalf("run labels = %v, want herdr.space=sp1", labels)
+	}
+	if _, has := labels["herdr.tab"]; has {
+		t.Fatalf("labels = %v, want no herdr.tab: it pins the spawn into an existing tab's pane", labels)
+	}
+}
+
+func TestAPIAgentsSpawnIntoTablessSpaceStillAdopts(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	proj := filepath.Join(home, "proj")
+	if err := os.MkdirAll(proj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sessPath := filepath.Join(home, ".pi", "agent", "sessions", "s1.jsonl")
+
+	a, _ := hcDialogApp(t)
+	drv, f := startHCFake(t, sessPath)
+	f.mu.Lock()
+	f.snap = func() []map[string]any { return nil }
+	f.mu.Unlock()
+	wireHC(a, drv)
+	spaceDoc(t, f, map[string]any{"id": "sp0", "name": "proj", "folder": proj})
+
+	code, body := spaceCreate(t, a, map[string]any{"space_id": "sp0", "prompt": "hello"}, f, sessPath)
+	if code != 200 {
+		t.Fatalf("space create code = %d (%v), want 200", code, body)
+	}
+	runs := f.runLog()
+	if len(runs) != 1 {
+		t.Fatalf("runs = %d, want 1", len(runs))
+	}
+	labels, _ := runs[0]["labels"].(map[string]any)
+	if labels["herdr.space"] != "sp0" {
+		t.Fatalf("labels = %v, want herdr.space=sp0: Herdr creates the tab", labels)
 	}
 }
 
@@ -393,8 +427,11 @@ func TestAPIAgentsCwdCreateAdoptsOwningSpace(t *testing.T) {
 		t.Fatalf("run = %v, want cwd %s", runs, sub)
 	}
 	labels, _ := runs[0]["labels"].(map[string]any)
-	if labels["herdr.space"] != "spB" || labels["herdr.tab"] != "tbB" {
-		t.Fatalf("labels = %v, want the deepest parent spB/tbB", labels)
+	if labels["herdr.space"] != "spB" {
+		t.Fatalf("labels = %v, want the deepest parent spB", labels)
+	}
+	if _, has := labels["herdr.tab"]; has {
+		t.Fatalf("labels = %v, want no herdr.tab", labels)
 	}
 	if got := f.docGetCount(); got != 1 {
 		t.Fatalf("doc.get calls = %d, want 1 per create", got)
@@ -434,8 +471,11 @@ func TestAPIAgentsCwdCreateAdoptsByPinFolder(t *testing.T) {
 		t.Fatalf("cwd create code = %d (%v), want 200", code, body)
 	}
 	labels, _ := f.runLog()[0]["labels"].(map[string]any)
-	if labels["herdr.space"] != "spReal" || labels["herdr.tab"] != "tbR" {
-		t.Fatalf("labels = %v, want the pin's space spReal/tbR", labels)
+	if labels["herdr.space"] != "spReal" {
+		t.Fatalf("labels = %v, want the pin's space spReal", labels)
+	}
+	if _, has := labels["herdr.tab"]; has {
+		t.Fatalf("labels = %v, want no herdr.tab", labels)
 	}
 }
 
@@ -493,8 +533,11 @@ func TestAPIAgentsQuickUnmatchedLabelAdoptsByFolder(t *testing.T) {
 		t.Fatalf("quick create code = %d (%v), want 200", code, body)
 	}
 	labels, _ := f.runLog()[0]["labels"].(map[string]any)
-	if labels["herdr.space"] != "spB" || labels["herdr.tab"] != "tbB" {
-		t.Fatalf("labels = %v, want the folder adoption", labels)
+	if labels["herdr.space"] != "spB" {
+		t.Fatalf("labels = %v, want the folder adoption spB", labels)
+	}
+	if _, has := labels["herdr.tab"]; has {
+		t.Fatalf("labels = %v, want no herdr.tab", labels)
 	}
 }
 

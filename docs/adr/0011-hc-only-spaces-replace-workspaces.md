@@ -29,3 +29,7 @@ Meanwhile hc grew the surface that made the old workspaces make sense. Verified 
 - The create flow loses herdr's workspace split semantics; "spawn into a space" is folder + labels, not a pane split in a tree Couch Pi owns.
 - `GET /api/workspaces` and the `workspace_id` field are gone with no compatibility alias; the SPA ships in the same binary and the Android APK ships the same SPA.
 - Renaming waves: `herdr-clipboard` style names in configs stay untouched; `hc_socket` keeps its name (it names the core's socket, not a driver).
+
+## Amendment: fresh tab per spawn (2026-12-06)
+
+Clause 3 pinned every spawn to the doc's first tab id (`herdr.tab`), and Herdr placed the new terminal inside that existing tab as a side split, so a phone-made agent opened on top of a running one instead of in its own tab. herdr-app `src/SKILL.md` makes `herdr.tab` optional: a spawn carrying only `herdr.space=<id>` gets a fresh tab in that space. Couch Pi now sends `herdr.space` only on every spawn path (space_id create, Quick label, folder inference, resume), the no-tab-in-doc guard is gone, and tabless spaces adopt too. Unknown ids are still never guessed.

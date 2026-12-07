@@ -303,7 +303,7 @@ func spaceByName(spaces []driver.Space, label string) (driver.Space, bool) {
 
 // inferLabels derives the adoption labels from the folder's owning
 // space: exact folder first, else the deepest ancestor (ADR-0013).
-// No owner or a tabless owner degrades to the plain folder spawn.
+// No owner degrades to the plain folder spawn.
 func (a *app) inferLabels(spaces []driver.Space, dir string) map[string]string {
 	s, ok := inferSpace(spaces, dir)
 	if !ok {
@@ -323,9 +323,11 @@ func (a *app) spacesSoon(ctx context.Context) []driver.Space {
 	return spaces
 }
 
-// spaceLabels builds the adoption labels that place a spawn inside
-// the active multiplexer's container: herdr.space + herdr.tab under hc
-// (no tab in the doc means no labels), or rex.session under rex.
+// spaceLabels builds the adoption labels that place a spawn inside the
+// active multiplexer's container: herdr.space under hc, or rex.session
+// under rex. hc never sends herdr.tab: it would pin the spawn into an
+// existing tab's pane (a side split); without it Herdr creates a fresh
+// tab in the space (herdr-app src/SKILL.md).
 func (a *app) spaceLabels(s driver.Space) map[string]string {
 	if a.driverName == "rex" {
 		if s.ID == "" {
@@ -333,10 +335,7 @@ func (a *app) spaceLabels(s driver.Space) map[string]string {
 		}
 		return map[string]string{"rex.session": s.ID}
 	}
-	if s.FirstTab == "" {
-		return nil
-	}
-	return map[string]string{"herdr.space": s.ID, "herdr.tab": s.FirstTab}
+	return map[string]string{"herdr.space": s.ID}
 }
 
 // startArgs turns the create panel's model/thinking picks into pi
