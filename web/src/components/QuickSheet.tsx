@@ -3,13 +3,15 @@ import { useEffect, useState } from "react";
 import { createQuickAgent, getHome } from "../api";
 import { tildify } from "../fmt";
 import { navigate, useSheetBack } from "../nav";
-import { quickPath } from "../prefs";
+import { quickPath, setQuickPath } from "../prefs";
 import { AgentLauncherFields, type LaunchFields } from "./AgentLauncherFields";
+import { DirBrowser } from "./DirBrowser";
 import { Spinner } from "./Spinner";
 
 // The FAB speed dial's "Quick agent" step: a first prompt with
 // attachments and an optional model/thinking pin, then the agent
-// starts in the fixed Quick folder at the configured path.
+// starts in the saved Quick folder. Without one the folder is picked
+// inline and saved, so the next quick agent skips the browse.
 export function QuickSheet({ opened, onClose }: { opened: boolean; onClose: () => void }) {
 	useSheetBack(opened, onClose);
 	const [fields, setFields] = useState<LaunchFields>({ body: "", uploading: false });
@@ -17,21 +19,28 @@ export function QuickSheet({ opened, onClose }: { opened: boolean; onClose: () =
 	const [error, setError] = useState("");
 
 	const [home, setHome] = useState("");
+	const [savedPath, setSavedPath] = useState("");
+	const [picked, setPicked] = useState("");
 
 	useEffect(() => {
 		if (!opened) return;
 		setFields({ body: "", uploading: false });
 		setBusy(false);
 		setError("");
+		setSavedPath(quickPath());
+		setPicked("");
 		void getHome().then(setHome);
 	}, [opened]);
 
+	const folder = savedPath || picked;
+
 	const create = () => {
-		if (!fields.body.trim() || fields.uploading || busy) return;
+		if (!fields.body.trim() || fields.uploading || busy || !folder) return;
 		setBusy(true);
 		setError("");
-		createQuickAgent("Quick", quickPath(), fields.body, fields.model, fields.thinking)
+		createQuickAgent("Quick", folder, fields.body, fields.model, fields.thinking)
 			.then(({ key }) => {
+				if (!savedPath) setQuickPath(folder);
 				navigate(`/sessions/${encodeURIComponent(key)}`);
 				onClose();
 			})
@@ -51,9 +60,13 @@ export function QuickSheet({ opened, onClose }: { opened: boolean; onClose: () =
 				<div className="mx-auto mb-1 h-1.5 w-12 rounded-full bg-base-content/25" />
 				<div className="text-[13px] font-bold tracking-wider text-muted uppercase">Quick agent</div>
 
-				<div className="rounded-xl border border-base-content/6 bg-base-300/40 px-3 py-1.5 truncate text-[12.5px] font-mono text-muted">
-					{tildify(quickPath(), home)}
-				</div>
+				{savedPath ? (
+					<div className="rounded-xl border border-base-content/6 bg-base-300/40 px-3 py-1.5 truncate text-[12.5px] font-mono text-muted">
+						{tildify(savedPath, home)}
+					</div>
+				) : (
+					<DirBrowser onPathChange={setPicked} opened={opened} disabled={busy} />
+				)}
 
 				<AgentLauncherFields opened={opened} busy={busy} onChange={setFields} />
 
@@ -61,7 +74,7 @@ export function QuickSheet({ opened, onClose }: { opened: boolean; onClose: () =
 
 				<button
 					type="button"
-					disabled={busy || !fields.body.trim() || fields.uploading}
+					disabled={busy || !folder || !fields.body.trim() || fields.uploading}
 					onClick={create}
 					className="press-scale flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-primary text-[15px] font-semibold text-primary-content shadow-[0_2px_12px_rgba(64,157,212,0.4)] disabled:opacity-50"
 				>

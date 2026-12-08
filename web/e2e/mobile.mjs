@@ -390,6 +390,43 @@ test("quick-create attachments keep the ten-file cap and three-upload limit", as
 	await page.screenshot(artifacts, "12-attachments-capped");
 });
 
+// Quick agent with no saved folder must still open the quick sheet:
+// the folder is picked inline (and saved for next time), never a
+// bounce to Settings.
+test("quick agent without a saved path picks the folder inline", async () => {
+	fixture.reset();
+	await open();
+	await page.waitFor("document.body.innerText.includes('Fixture session')", "home session row");
+	await page.evaluate("localStorage.removeItem('pi-couch.quickPath')");
+	await page.tap('[aria-label="New agent"]');
+	await page.tapText("Quick agent");
+	// Konsta keeps closed sheets in the DOM, so presence checks lie:
+	// require the visible create button, and that we never left home.
+	await page.waitFor(
+		"[...document.querySelectorAll('button')].some((n) => n.textContent.trim() === 'Start agent' && n.getClientRects().length > 0)",
+		"visible quick agent sheet",
+	);
+	await page.waitFor("location.pathname === '/'", "no settings bounce");
+	await sleep(500); // let the sheet slide-up settle, or the touch lands stale
+	const pathLine =
+		"(() => [...document.querySelectorAll('div[title]')].map((d) => d.getAttribute('title')).find((t) => t && t.startsWith('/tmp')))()";
+	await page.waitFor(`${pathLine} === '/tmp/demo'`, "inline folder browser root");
+	await page.tapText("project", "button", false);
+	await page.waitFor(`${pathLine} === '/tmp/demo/project'`, "picked folder");
+	await page.fill('textarea[placeholder="First prompt for the agent…"]', "Inline pick");
+	await page.waitFor(
+		"[...document.querySelectorAll('button')].some((n) => n.textContent.trim() === 'Start agent' && n.getClientRects().length > 0 && !n.disabled)",
+		"enabled quick create",
+	);
+	await page.tapText("Start agent");
+	await page.waitFor("location.pathname === '/sessions/created-demo'", "created session");
+	assert.equal(
+		await page.evaluate("localStorage.getItem('pi-couch.quickPath')"),
+		"/tmp/demo/project",
+		"the inline pick must persist for the next quick agent",
+	);
+});
+
 test("incremental attachment batches share the cap and upload slots", async () => {
 	fixture.reset();
 	await open();

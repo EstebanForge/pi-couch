@@ -106,8 +106,8 @@ export function setQuickKeyOrder(ids: string[]): void {
 }
 
 /** Quick agent: the fixed folder the home FAB's speed dial starts an
- * agent in (pi runs there with no prompt). Empty until configured in
- * Settings. */
+ * agent in (pi runs there with no prompt). Empty until picked inline
+ * in the quick sheet or set in Settings. */
 export function quickPath(): string {
 	return readPref(prefKey("quickPath")) ?? "";
 }

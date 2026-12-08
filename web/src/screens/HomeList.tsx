@@ -21,7 +21,6 @@ import { useTouchRipple } from "../components/useRipple";
 import { short, thousand, tildify } from "../fmt";
 import { hapticLongPress } from "../haptics";
 import { navigate, useSheetBack } from "../nav";
-import { quickPath } from "../prefs";
 import { type PushState, pushState, togglePush } from "../push";
 import { splitDriven, useSessions } from "../state/sessions";
 import { isWaiting, STATUS_DOT } from "../status";
@@ -139,14 +138,9 @@ export default function HomeList() {
 	};
 
 	// Quick agent: the create panel collects the first prompt,
-	// attachments and an optional model pin; without a configured path
-	// the pill sends you to Settings instead.
+	// attachments and an optional model pin; without a saved folder the
+	// sheet picks one inline.
 	const runQuickAgent = () => {
-		if (!quickPath()) {
-			setFabOpen(false);
-			navigate("/settings");
-			return;
-		}
 		setFabOpen(false);
 		setQuickSheet(true);
 	};
