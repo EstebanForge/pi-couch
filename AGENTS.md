@@ -98,3 +98,11 @@ Boundaries:
 ## Commits
 
 History uses Conventional Commits, lowercase, imperative, no scope: `docs: lock Go and Datastar stack in ADR-0002`. Single branch (main). No CONTRIBUTING.md, CI, or PR templates yet.
+
+## macOS Signing & Notarization (local release pipeline)
+
+- Release layout: zips only. `pi-couch-macos-universal.zip` is the Apple-notary-submitted artifact and ships byte-identical; `pi-couch-darwin-{arm64,amd64}-<TAG>.zip` are the versioned per-arch zips; `pi-couch-linux-{amd64,arm64}.zip` are the unversioned Homebrew-facing zips and carry the plain `pi-couch` binary name. `checksums.txt` regenerates after notarization.
+- Keys live in the shared folder `~/Dev/Sign-Keys-Certs/xyz-actitud/` (`developer-id-application.p12`, `p12-password`, `asc-api-key.json`), never in the repo; every personal CLI repo signs from this folder. Signing identifier is `xyz.actitud.pi-couch`, team `CHA7PJT9X2`; cert expires 2028-01-07.
+- Local flow: `just release` runs scripts/release.sh end to end (ci gates, web build, cross-build, Developer ID sign, lipo merge + re-sign, package zips, notary submit/wait/verdict, checksums, publish, tap dispatch with `-f ext=zip`). The formula reads the universal zip on mac and the unversioned linux zips elsewhere.
+- rcodesign traps: the p12 must be the `-legacy` export; `--p12-password-file` reads raw bytes with no trailing newline; lipo invalidates slice signatures so the merged fat gets re-signed; notary verdicts print lowercase (`accepted`) and `notary-list` flakes on the same network path as the submit call, so the script falls back to the `notary-log` JSON verdict.
+- Mac-side verification (ATTD-ZenX): `scp` the universal zip, unzip, `xattr -w com.apple.quarantine pi-couch`, then `spctl -a -t exec -vv ./pi-couch` must say `accepted` with `source=Notarized Developer ID`. Bare executables cannot be stapled; Gatekeeper validates online.
