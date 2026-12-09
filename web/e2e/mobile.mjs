@@ -427,6 +427,21 @@ test("quick agent without a saved path picks the folder inline", async () => {
 	);
 });
 
+// The Files strip button must browse any cwd, repo or not: the
+// fixture session lives in a plain folder with no git.
+test("files browser lists a non-repo folder and previews a file", async () => {
+	fixture.reset();
+	await openSession();
+	await page.tapText("Files");
+	await page.waitFor("document.body.innerText.includes('note.txt')", "cwd file listed");
+	await sleep(500); // let the screen slide settle, or the touch lands mid-transition
+	await page.tapText("sub", "button");
+	await page.waitFor("document.body.innerText.includes('inner.txt')", "entered subfolder");
+	// file rows carry a size span, so exact text never matches
+	await page.tapText("inner.txt", "button", false);
+	await page.waitFor("document.body.innerText.includes('fixture preview body')", "file preview");
+});
+
 test("incremental attachment batches share the cap and upload slots", async () => {
 	fixture.reset();
 	await open();

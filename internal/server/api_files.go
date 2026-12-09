@@ -140,7 +140,17 @@ type browseEntry struct {
 	Size int64  `json:"size"`
 }
 
-// apiFiles lists one directory of the session's repo.
+// browseRoot anchors file browsing at the session's repo when the cwd
+// sits in one, else at the cwd itself: every session cwd is browseable.
+func browseRoot(ctx context.Context, cwd string) string {
+	if repo, err := git.Toplevel(ctx, cwd); err == nil {
+		return repo
+	}
+	return cwd
+}
+
+// apiFiles lists one directory of the session's repo, or of the cwd
+// outside a repo.
 func (a *app) apiFiles(w http.ResponseWriter, r *http.Request) {
 	meta, ok := a.idx.Meta(r.PathValue("key"))
 	if !ok {
@@ -149,16 +159,17 @@ func (a *app) apiFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	repo, err := git.Toplevel(ctx, meta.Cwd)
-	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"repo": false, "dir": "", "entries": []browseEntry{}})
-		return
+	root := meta.Cwd
+	inRepo := false
+	if repo, err := git.Toplevel(ctx, meta.Cwd); err == nil {
+		root = repo
+		inRepo = true
 	}
 	rel := path.Clean(r.URL.Query().Get("dir"))
 	if rel == "." || rel == "/" {
 		rel = ""
 	}
-	entries, err := browse.List(repo, rel)
+	entries, err := browse.List(root, rel)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "baddir"})
 		return
@@ -167,10 +178,10 @@ func (a *app) apiFiles(w http.ResponseWriter, r *http.Request) {
 	for i, e := range entries {
 		out[i] = browseEntry{Name: e.Name, Dir: e.Dir, Size: e.Size}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"repo": true, "dir": rel, "entries": out})
+	writeJSON(w, http.StatusOK, map[string]any{"repo": inRepo, "dir": rel, "entries": out})
 }
 
-// apiFilesView previews one repo file as {file, kind, content}.
+// apiFilesView previews one file as {file, kind, content}.
 func (a *app) apiFilesView(w http.ResponseWriter, r *http.Request) {
 	meta, ok := a.idx.Meta(r.PathValue("key"))
 	if !ok {
@@ -179,13 +190,8 @@ func (a *app) apiFilesView(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	repo, err := git.Toplevel(ctx, meta.Cwd)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "notrepo"})
-		return
-	}
 	file := path.Clean(r.URL.Query().Get("file"))
-	content, kind, err := browse.Preview(repo, file)
+	content, kind, err := browse.Preview(browseRoot(ctx, meta.Cwd), file)
 	if err != nil {
 		if errors.Is(err, browse.ErrEscape) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "escape"})

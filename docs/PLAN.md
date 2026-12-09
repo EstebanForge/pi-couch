@@ -29,7 +29,7 @@ One Android-first client that shows every pi session on this server, drives them
 - V8. Session header. Session name (pi `--name` or first prompt), workdir, Status, terminal toggle, menu.
 - V9. Footer strip. Model, thinking level, cost, context percent. Usage and cost live in the message usage blocks; parser shapes come from real session files at M0, not guesses. Works for every session, driven or not.
 - V10. Search. Over the open transcript in M4, across all sessions later.
-- V11. Files tab. Browse a Repo's tree, open raw file, download.
+- V11. Files tab. Browse a Repo's tree, open raw file, download. A cwd outside any repo browses the cwd itself (2026-12-08).
 - V12. Status badge only. Presence beyond Status is cut with guests.
 
 ### Drive

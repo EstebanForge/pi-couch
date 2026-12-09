@@ -1,5 +1,5 @@
 // Files.tsx — /sessions/{key}/files: lazy per-directory listing of the
-// session's repo plus a text/file preview.
+// session's repo, or of the cwd outside one, plus a text/file preview.
 import { Toast } from "konsta/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FilesList, FileView } from "../api";
@@ -78,14 +78,14 @@ export default function FilesScreen({ sessionKey }: { sessionKey: string }) {
 							? segs[segs.length - 1]
 							: "Files"
 				}
-				subtitle={list?.repo ? dir || "/" : "not a git repository"}
+				subtitle={list ? `${dir || "/"}${list.repo ? "" : " · no git repo"}` : ""}
 				onBack={back ?? (() => history.back())}
 			/>
 
 			<main className="flex-1 px-3 pb-24">
 				{error && <p className="mt-6 rounded-xl bg-base-200 p-4 text-sm text-error">{error}</p>}
 
-				{!view && list?.repo && (
+				{!view && list && (
 					<>
 						{segs.length > 0 && (
 							<div className="flex flex-wrap items-center gap-1 px-1 py-2 text-[12px] text-muted">
@@ -148,11 +148,6 @@ export default function FilesScreen({ sessionKey }: { sessionKey: string }) {
 							<p className="mt-6 px-1 text-sm text-muted">Empty directory.</p>
 						)}
 					</>
-				)}
-				{!view && list && !list.repo && (
-					<p className="mt-6 px-1 text-sm text-muted">
-						This session does not run in a git repository.
-					</p>
 				)}
 
 				{view && (

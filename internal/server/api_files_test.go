@@ -139,6 +139,48 @@ func TestAPIChangesDiff(t *testing.T) {
 	}
 }
 
+// A session cwd outside any git repo must still browse: the files
+// endpoints fall back to the cwd itself as the browse root, and the
+// escape jail still holds.
+func TestAPIFilesNoRepoStillLists(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "note.txt"), []byte("plain dir\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := repoTestApp(t, dir)
+	code, body := getJSON(t, h, "/api/sessions/s1/files")
+	if code != http.StatusOK {
+		t.Fatalf("files: %d %v", code, body)
+	}
+	entries := body["entries"].([]any)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.(map[string]any)["name"].(string))
+	}
+	joined := strings.Join(names, ",")
+	if !strings.Contains(joined, "note.txt") || !strings.Contains(joined, "sub") {
+		t.Fatalf("entries: %v", names)
+	}
+	code, body = getJSON(t, h, "/api/sessions/s1/files?dir=sub")
+	if code != http.StatusOK {
+		t.Fatalf("subdir: %d %v", code, body)
+	}
+	if body["entries"] == nil {
+		t.Fatalf("subdir entries missing: %v", body)
+	}
+	code, body = getJSON(t, h, "/api/sessions/s1/files/view?file=note.txt")
+	if code != http.StatusOK || !strings.Contains(body["content"].(string), "plain dir") {
+		t.Fatalf("cwd preview: %d %v", code, body)
+	}
+	code, _ = getJSON(t, h, "/api/sessions/s1/files/view?file=sub/../../..")
+	if code != http.StatusBadRequest {
+		t.Fatalf("escape outside repo: %d, want 400", code)
+	}
+}
+
 func TestAPIFilesListAndView(t *testing.T) {
 	repo := makeRepo(t)
 	h, _ := repoTestApp(t, repo)

@@ -254,6 +254,34 @@ export async function startFixture() {
 				json(res, 200, [{ id: "fixture/fake-model", levels: ["low", "medium", "high"] }]);
 				return;
 			}
+			if (path === "/api/sessions/demo/files" && req.method === "GET") {
+				const dir = url.searchParams.get("dir") || "";
+				if (dir === "sub") {
+					json(res, 200, {
+						repo: false,
+						dir,
+						entries: [{ name: "inner.txt", dir: false, size: 12 }],
+					});
+				} else {
+					json(res, 200, {
+						repo: false,
+						dir: "",
+						entries: [
+							{ name: "sub", dir: true, size: 0 },
+							{ name: "note.txt", dir: false, size: 11 },
+						],
+					});
+				}
+				return;
+			}
+			if (path === "/api/sessions/demo/files/view" && req.method === "GET") {
+				json(res, 200, {
+					file: url.searchParams.get("file"),
+					kind: "text",
+					content: "fixture preview body\n",
+				});
+				return;
+			}
 			const rewindMatch = path.match(/^\/api\/sessions\/([^/]+)\/rewind$/);
 			if (rewindMatch && req.method === "POST") {
 				const body = await readBody(req);
