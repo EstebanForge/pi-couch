@@ -24,3 +24,15 @@ check-web:
 # Build Android debug APK
 apk:
     cd android && ./gradlew assembleDebug
+
+# Sign darwin release binaries in dist/ (Developer ID; DIST_DIR=... just release-sign)
+release-sign:
+    ./scripts/sign-release.sh
+
+# Notarize the universal zip and regenerate checksums (DIST_DIR=... just notarize-release)
+notarize-release:
+    ./scripts/notarize-release.sh
+
+# Full local release pipeline: gate, cross-build, sign, notarize, publish
+release:
+    ./scripts/release.sh

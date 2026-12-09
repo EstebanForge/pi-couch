@@ -23,17 +23,19 @@ for pair in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
 	echo "== build pi-couch-$os-$arch"
 	CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "dist/pi-couch-$os-$arch" ./cmd/couch-pi
 done
-(cd dist && sha256sum pi-couch-* > checksums.txt)
+
+DIST_DIR=dist ./scripts/sign-release.sh
+DIST_DIR=dist VERSION="$tag" ./scripts/notarize-release.sh
 
 if gh release view "$tag" >/dev/null 2>&1; then
 	echo "release $tag exists; uploading assets"
-	gh release upload "$tag" dist/pi-couch-* dist/checksums.txt --clobber
+	gh release upload "$tag" dist/*.zip dist/checksums.txt --clobber
 else
-	gh release create "$tag" dist/pi-couch-* dist/checksums.txt --title "$tag" --generate-notes
+	gh release create "$tag" dist/*.zip dist/checksums.txt --title "$tag" --generate-notes
 fi
 
 gh workflow run update-formula.yml -R EstebanForge/homebrew-tap \
 	-f formula=pi-couch -f tag="$tag" -f repository=EstebanForge/pi-couch \
-	-f ext=bare -f assets=darwin-amd64,darwin-arm64,linux-amd64,linux-arm64
+	-f ext=zip -f assets=macos-universal,linux-amd64,linux-arm64
 
 echo "release $tag published; homebrew-tap update dispatched"
