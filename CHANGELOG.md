@@ -2,6 +2,10 @@
 
 Started 2026-10-09 as a plan and a domain glossary. It grew into the phone I drive my work through. Dates below are approximate; the git log holds the precise trail.
 
+## 2026-12-09
+
+- macOS release binaries are Developer ID signed and notarized (identifier `xyz.actitud.pi-couch`), so Gatekeeper opens downloads with no right-click override. Release assets are zip archives now: `pi-couch-macos-universal.zip` (the Apple-notary-submitted artifact), versioned per-arch darwin zips, and unversioned linux zips. The Homebrew formula moved off bare-binary assets, and `just release` runs the whole pipeline on the dev machine.
+
 ## 2026-10-30
 
 - Pi Couch can now drive sessions through herdr-core as an opt-in alternative to herdr. Set driver = "hc" to get the same home list, prompts, dialogs, push alerts, create and resume flows, and live terminal over the new core; herdr stays the default. Two hardening rounds followed, covering attach paints, resyncs, prompt recovery, spawn cleanup, and a pile of small edge cases. The native shell is unchanged, so this round needs no fresh APK.
