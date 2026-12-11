@@ -1,13 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { type Artifact, artifactFileUrl, getArtifacts } from "../api";
+import { type Artifact, artifactFileUrl } from "../api";
 import { FaChevronLeft, FaChevronRight, FaFileCode, FaFileLines, FaImages, FaXmark } from "./fa";
 import { Markdown } from "./Markdown";
 import { Spinner } from "./Spinner";
-
-type PanelState =
-	| { s: "loading" }
-	| { s: "ok"; arts: Artifact[] }
-	| { s: "error"; message: string };
 
 type PanelView = { s: "list" } | { s: "artifact"; art: Artifact; slide: number };
 
@@ -34,75 +29,56 @@ function fmtTime(ms?: number): string {
 	return `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
 }
 
+// Pure focus decision, exported for tests: consume a chip tap once —
+// matching seq yields the viewer to open, anything else yields null.
+export function consumeFocus(
+	arts: Artifact[] | null,
+	focus: { seq: number; n: number } | null,
+	handledN: number | null,
+): { n: number; view: PanelView } | null {
+	if (!focus || focus.n === handledN || arts === null) return null;
+	const art = arts.find((a) => a.seq === focus.seq);
+	if (!art) return null;
+	return { n: focus.n, view: { s: "artifact", art, slide: 0 } };
+}
+
 // The tablet side panel and the phone sheet share one component: the
 // session screen mounts it inside an aside at md+ and inside a
 // full-height sheet below it. Back returns to the list; onClose hides
 // the panel (tablet) or the sheet (phone).
 export function ArtifactPanel({
 	sessionKey,
+	arts,
+	artsFailed,
+	onRetry,
 	onClose,
-	refreshKey = 0,
 	focus = null,
 }: {
 	sessionKey: string;
+	/** the session's derived artifacts; null while the first load runs */
+	arts: Artifact[] | null;
+	/** the last load failed: offer a retry */
+	artsFailed?: boolean;
+	onRetry: () => void;
 	onClose: () => void;
-	/** bumps when the session learns of a new artifact (SSE): refetch */
-	refreshKey?: number;
-	/** chip taps land here; the panel opens that artifact */
+	/** chip taps land here; the panel opens that artifact once */
 	focus?: { seq: number; n: number } | null;
 }) {
-	const [state, setState] = useState<PanelState>({ s: "loading" });
 	const [view, setView] = useState<PanelView>({ s: "list" });
 
+	// A chip tap focuses its artifact exactly once: later refetches or
+	// reopens must not yank the reader back (round-3 review).
+	const handledFocus = useRef<number | null>(null);
 	useEffect(() => {
-		let alive = true;
-		setView({ s: "list" });
-		setState({ s: "loading" });
-		getArtifacts(sessionKey)
-			.then((res) => {
-				if (alive) setState({ s: "ok", arts: res.artifacts });
-			})
-			.catch((err: unknown) => {
-				if (alive) {
-					setState({ s: "error", message: err instanceof Error ? err.message : "load failed" });
-				}
-			});
-		return () => {
-			alive = false;
-		};
-	}, [sessionKey]);
-
-	// Live arrival: a version bump refetches without clobbering the
-	// open viewer; the merge lands in state only.
-	const first = useRef(true);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey is a trigger: the version bump refetches the derived list
-	useEffect(() => {
-		if (first.current) {
-			first.current = false;
-			return;
+		const next = consumeFocus(arts, focus, handledFocus.current);
+		if (next) {
+			handledFocus.current = next.n;
+			setView(next.view);
 		}
-		let alive = true;
-		getArtifacts(sessionKey)
-			.then((res) => {
-				if (alive) setState({ s: "ok", arts: res.artifacts });
-			})
-			.catch(() => {
-				// keep the current list; the next bump retries
-			});
-		return () => {
-			alive = false;
-		};
-	}, [refreshKey, sessionKey]);
-
-	// A chip tap focuses its artifact once the list carries it.
-	useEffect(() => {
-		if (!focus || state.s !== "ok") return;
-		const art = state.arts.find((a) => a.seq === focus.seq);
-		if (art) setView({ s: "artifact", art, slide: 0 });
-	}, [focus, state]);
+	}, [focus, arts]);
 
 	// The derivation walks oldest-first; the panel reads newest-first.
-	const arts = state.s === "ok" ? [...state.arts].reverse() : [];
+	const list = arts === null ? [] : [...arts].reverse();
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col bg-base-100">
@@ -134,7 +110,7 @@ export function ArtifactPanel({
 				</button>
 			</header>
 
-			{state.s === "loading" && (
+			{arts === null && !artsFailed && (
 				<div
 					role="status"
 					aria-label="Loading artifacts"
@@ -143,28 +119,21 @@ export function ArtifactPanel({
 					<Spinner size={22} />
 				</div>
 			)}
-			{state.s === "error" && (
+			{artsFailed && (
 				<div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-[13px] text-muted">
-					<span>{state.message}</span>
+					<span>Load failed.</span>
 					<button
 						type="button"
 						className="press-scale rounded-xl bg-base-300/60 px-4 py-2 text-[13px] text-base-content active:bg-base-300"
-						onClick={() => {
-							// the alive guard above is gone by now; a fresh
-							// session key cannot arrive between render and tap
-							setState({ s: "loading" });
-							getArtifacts(sessionKey)
-								.then((res) => setState({ s: "ok", arts: res.artifacts }))
-								.catch(() => setState({ s: "error", message: "load failed" }));
-						}}
+						onClick={onRetry}
 					>
 						Retry
 					</button>
 				</div>
 			)}
-			{state.s === "ok" && view.s === "list" && (
+			{arts !== null && !artsFailed && view.s === "list" && (
 				<div className="min-h-0 flex-1 overflow-y-auto">
-					{arts.length === 0 ? (
+					{list.length === 0 ? (
 						<div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-[13px] text-muted">
 							<FaImages size={22} className="text-base-content/30" />
 							<span>No artifacts yet.</span>
@@ -175,7 +144,7 @@ export function ArtifactPanel({
 						</div>
 					) : (
 						<ul>
-							{arts.map((a) => (
+							{list.map((a) => (
 								<li key={a.seq}>
 									<button
 										type="button"
@@ -200,7 +169,7 @@ export function ArtifactPanel({
 					)}
 				</div>
 			)}
-			{state.s === "ok" && view.s === "artifact" && (
+			{arts !== null && view.s === "artifact" && (
 				<ArtifactViewer
 					sessionKey={sessionKey}
 					art={view.art}

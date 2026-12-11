@@ -229,25 +229,41 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 let mermaidPromise: Promise<typeof import("mermaid")> | null = null;
 const loadMermaid = () => {
 	mermaidPromise ??= import("mermaid").then((m) => {
-		m.default.initialize({ startOnLoad: false, securityLevel: "strict", theme: "dark" });
+		m.default.initialize({
+			startOnLoad: false,
+			securityLevel: "strict",
+			theme: "dark",
+			// mermaid otherwise paints its own error diagram into <body>
+			suppressErrorRendering: true,
+		});
 		return m;
+	});
+	// a failed chunk load must retry on the next diagram, not cache forever
+	mermaidPromise.catch(() => {
+		mermaidPromise = null;
 	});
 	return mermaidPromise;
 };
 
 let mermaidSeq = 0;
+// Virtuoso unmounts offscreen rows: cache renders so a scroll back is
+// instant and does not jump height.
+const mermaidCache = new Map<string, string>();
 
 export function MermaidDiagram({ code }: { code: string }) {
-	const [svg, setSvg] = useState("");
+	const [svg, setSvg] = useState(mermaidCache.get(code) ?? "");
 	const [failed, setFailed] = useState(false);
 	useEffect(() => {
+		if (mermaidCache.has(code)) return;
 		let alive = true;
 		setSvg("");
 		setFailed(false);
 		loadMermaid()
 			.then((m) => m.default.render(`md-mermaid-${++mermaidSeq}`, code))
 			.then(({ svg: out }) => {
-				if (alive) setSvg(out);
+				if (!alive) return;
+				mermaidCache.set(code, out);
+				setSvg(out);
 			})
 			.catch(() => {
 				if (alive) setFailed(true);

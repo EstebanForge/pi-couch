@@ -204,8 +204,16 @@ test("chips open the panel focused and mermaid renders in the transcript", async
 	await page.screenshot(artifacts, "05-chip-focus");
 	await page.tap('button[aria-label="Close artifacts"]');
 	await eventually(async () => !(await panelProbe()).panelVisible, "panel closed");
-	// the strip button reopens as the split again
+	// the strip button reopens as the split again — on the LIST, never
+	// yanked back into the focused artifact (round-3 review item 2)
 	await toggleArtifacts();
 	await eventually(async () => (await panelProbe()).panelVisible, "panel reopens");
+	await eventually(
+		() =>
+			page.evaluate(
+				"!!document.body.innerText.includes('Fixture plan') && !document.querySelector('iframe[title=\"Fixture page\"]')",
+			),
+		"reopen lands on the list",
+	);
 	await page.tap('button[aria-label="Close artifacts"]');
 });

@@ -1,7 +1,8 @@
+import assert from "node:assert/strict";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Artifact } from "../api";
-import { ArtifactPanel, ArtifactViewer, slideNext, slidePrev } from "./ArtifactPanel";
+import { ArtifactPanel, ArtifactViewer, consumeFocus, slideNext, slidePrev } from "./ArtifactPanel";
 
 const flat = (html: string) => html.replace(/<!--.*?-->/g, "");
 
@@ -92,8 +93,44 @@ describe("ArtifactViewer", () => {
 
 describe("ArtifactPanel shell", () => {
 	it("renders the header with a close affordance while loading", () => {
-		const html = flat(renderToString(<ArtifactPanel sessionKey="s1" onClose={() => {}} />));
+		const html = flat(
+			renderToString(
+				<ArtifactPanel sessionKey="s1" arts={null} onRetry={() => {}} onClose={() => {}} />,
+			),
+		);
 		expect(html).toContain("Artifacts");
 		expect(html).toContain("Close artifacts");
+	});
+	it("an empty list shows the placeholder; a failure shows the retry", () => {
+		const empty = flat(
+			renderToString(
+				<ArtifactPanel sessionKey="s1" arts={[]} onRetry={() => {}} onClose={() => {}} />,
+			),
+		);
+		expect(empty).toContain("No artifacts yet.");
+		const failed = flat(
+			renderToString(
+				<ArtifactPanel
+					sessionKey="s1"
+					arts={[]}
+					artsFailed
+					onRetry={() => {}}
+					onClose={() => {}}
+				/>,
+			),
+		);
+		expect(failed).toContain("Retry");
+	});
+	it("focus consumes once, only for a seq the list carries", () => {
+		const arts: Artifact[] = [{ seq: 6, kind: "html", title: "Dashboard", refs: ["d.html"] }];
+		const first = consumeFocus(arts, { seq: 6, n: 1 }, null);
+		assert.ok(first);
+		expect(first.n).toBe(1);
+		expect(first.view.s).toBe("artifact");
+		// already handled: a later refetch must not yank the reader back
+		expect(consumeFocus(arts, { seq: 6, n: 1 }, 1)).toBeNull();
+		// unknown seq and empty state stay inert
+		expect(consumeFocus(arts, { seq: 9, n: 2 }, 1)).toBeNull();
+		expect(consumeFocus(null, { seq: 6, n: 3 }, 1)).toBeNull();
 	});
 });

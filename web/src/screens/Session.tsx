@@ -793,24 +793,27 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 		() => readPref(prefKey("artifactsPanel")) === "open",
 	);
 	const tablet = useTablet();
-	// Derived artifacts: the map feeds transcript chips, the version
-	// bumps tell the panel to refetch. Focus carries the chip tap into
-	// the panel (a fresh object every tap, so repeats re-focus).
-	const artsRef = useRef<Map<number, Artifact>>(new Map());
-	const [artsVersion, setArtsVersion] = useState(0);
+	// Derived artifacts: one fetch feeds the chips and the panel (the
+	// panel is a dumb view). Focus carries the chip tap into the panel
+	// (a fresh object every tap, so repeats re-focus).
+	const [arts, setArts] = useState<Artifact[] | null>(null);
+	const [artsFailed, setArtsFailed] = useState(false);
 	const [focus, setFocus] = useState<{ seq: number; n: number } | null>(null);
 	const loadArtifacts = useCallback(() => {
 		getArtifacts(sessionKey)
 			.then((res) => {
-				artsRef.current = artifactsBySeq(res.artifacts);
-				setArtsVersion((v) => v + 1);
+				setArts(res.artifacts);
+				setArtsFailed(false);
 			})
 			.catch(() => {
-				// chips stay plain rows; the panel shows its own error state
+				setArtsFailed(true);
 			});
 	}, [sessionKey]);
 	const toggleArtifacts = useCallback((open: boolean) => {
 		setArtifactsOpen(open);
+		// closing drops any pending chip focus: a reopen must show the
+		// list, not the artifact the stale focus pointed at
+		if (!open) setFocus(null);
 		writePref(prefKey("artifactsPanel"), open ? "open" : null);
 	}, []);
 	const openArtifact = useCallback(
@@ -874,6 +877,8 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 					tailLoadedRef.current = true;
 					setTailLoaded(true);
 					dispatch({ t: "reset", p });
+					// A reconnect gap or a rewind renumbers seqs: rederive.
+					loadArtifacts();
 				} else if (name === "append") {
 					const p = JSON.parse(data) as TranscriptAppend;
 					takeAnchor(p.items);
@@ -1120,7 +1125,7 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 		}),
 		[undriven, resuming, state.status],
 	);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: artsVersion is the trigger; the map lives in a ref read at row render time
+	const artifactMap = useMemo(() => artifactsBySeq(arts ?? []), [arts]);
 	const renderItem = useCallback(
 		(_: number, b: WorkBlock) => (
 			<Block
@@ -1129,11 +1134,11 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 				zoom={setLightbox}
 				rewindable={rewindApi.canRewind}
 				onRewind={rewindApi.onRewind}
-				artifacts={artsRef.current}
+				artifacts={artifactMap}
 				onOpenArtifact={openArtifact}
 			/>
 		),
-		[sessionKey, rewindApi, artsVersion, openArtifact],
+		[sessionKey, rewindApi, artifactMap, openArtifact],
 	);
 	const addPendingCb = useCallback((text: string, queued: boolean) => {
 		const id = nextPendingId();
@@ -1529,8 +1534,10 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 				>
 					<ArtifactPanel
 						sessionKey={sessionKey}
+						arts={arts}
+						artsFailed={artsFailed}
+						onRetry={loadArtifacts}
 						onClose={() => toggleArtifacts(false)}
-						refreshKey={artsVersion}
 						focus={focus}
 					/>
 				</aside>
