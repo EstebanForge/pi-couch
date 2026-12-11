@@ -38,11 +38,10 @@ async function setViewport(width, height, mobile) {
 }
 async function panelProbe() {
 	return page.evaluate(`(() => {
-		const aside = document.querySelector('aside[aria-label="Artifacts"]');
-		const sheet = [...document.querySelectorAll('div.fixed.inset-0.z-40')].find((n) => n.className.includes("md:hidden"));
+		const panel = document.querySelector('[aria-label="Artifacts panel"]');
 		return {
-			asideVisible: !!aside && aside.offsetWidth > 0,
-			sheetVisible: !!sheet && sheet.offsetHeight > 0,
+			panelVisible: !!panel && panel.offsetWidth > 0,
+			isSheet: !!panel && panel.className.includes("fixed inset-0"),
 			listHasPlan: document.body.innerText.includes("Fixture plan"),
 			listHasPage: document.body.innerText.includes("Fixture page"),
 			listHasShots: document.body.innerText.includes("Fixture shots"),
@@ -77,7 +76,7 @@ test("tablet split shows the artifacts panel beside the transcript", async () =>
 	await open("/sessions/demo");
 	await page.waitFor("document.querySelector('textarea')", "session composer");
 	await toggleArtifacts();
-	await eventually(async () => (await panelProbe()).asideVisible, "tablet aside panel");
+	await eventually(async () => (await panelProbe()).panelVisible, "tablet aside panel");
 	const probe = await panelProbe();
 	assert.ok(
 		probe.listHasPlan && probe.listHasPage && probe.listHasShots,
@@ -108,12 +107,12 @@ test("tablet viewer opens the html artifact in a sandboxed iframe", async () => 
 test("tablet slideshow steps through a multi-image artifact", async () => {
 	await page.tapText("Fixture shots", "button", false);
 	await page.waitFor(
-		"document.body.innerText.includes('1 / 2') && document.querySelector('img[alt=\"Fixture shots\"]')",
+		"document.body.innerText.includes('1 / 2') && document.querySelector('img[alt^=\"Fixture shots\"]')",
 		"slideshow first slide",
 	);
 	await page.tap('button[aria-label="Next screenshot"]');
 	await page.waitFor(
-		"document.querySelector('img[alt=\"Fixture shots\"]').src.includes('img-1-bbbb.png') && document.body.innerText.includes('2 / 2')",
+		"document.querySelector('img[alt^=\"Fixture shots\"]').src.includes('img-1-bbbb.png') && document.body.innerText.includes('2 / 2')",
 		"slideshow second slide",
 	);
 	await page.screenshot(artifacts, "03-tablet-slideshow");
@@ -121,7 +120,7 @@ test("tablet slideshow steps through a multi-image artifact", async () => {
 	await eventually(
 		() =>
 			page.evaluate(
-				"document.querySelector('img[alt=\"Fixture shots\"]').src.includes('img-0-aaaa.png')",
+				"document.querySelector('img[alt^=\"Fixture shots\"]').src.includes('img-0-aaaa.png')",
 			),
 		"back on the first slide",
 	);
@@ -134,14 +133,14 @@ test("phone viewport opens the artifacts sheet instead of the split", async () =
 	await page.waitFor("document.querySelector('textarea')", "session composer");
 	// earlier tablets left the pref open, so the sheet is already up:
 	// prove the remembered-open path, close it, then reopen by tap.
-	await eventually(async () => (await panelProbe()).sheetVisible, "sheet restored from the pref");
+	await eventually(async () => (await panelProbe()).panelVisible, "sheet restored from the pref");
 	const probe = await panelProbe();
-	assert.ok(!probe.asideVisible, "no aside below md");
+	assert.ok(probe.isSheet, "phone shows the sheet surface");
 	assert.ok(probe.listHasPlan, "list renders in the sheet");
 	await page.screenshot(artifacts, "04-phone-sheet");
 	await page.tap('button[aria-label="Close artifacts"]');
-	await eventually(async () => !(await panelProbe()).sheetVisible, "sheet closed");
+	await eventually(async () => !(await panelProbe()).panelVisible, "sheet closed");
 	await toggleArtifacts();
-	await eventually(async () => (await panelProbe()).sheetVisible, "sheet reopens by tap");
+	await eventually(async () => (await panelProbe()).panelVisible, "sheet reopens by tap");
 	await setViewport(1280, 800, false);
 });

@@ -765,12 +765,13 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 	const [artifactsOpen, setArtifactsOpen] = useState(
 		() => readPref(prefKey("artifactsPanel")) === "open",
 	);
+	const tablet = useTablet();
 	const toggleArtifacts = (open: boolean) => {
 		setArtifactsOpen(open);
 		writePref(prefKey("artifactsPanel"), open ? "open" : null);
 	};
 	useSheetBack(!!lightbox, () => setLightbox(null));
-	useSheetBack(artifactsOpen, () => setArtifactsOpen(false));
+	useSheetBack(artifactsOpen && !tablet, () => toggleArtifacts(false));
 	const [notice, setNotice] = useState("");
 	const [unreadCount, setUnreadCount] = useState(0);
 	const [atBottom, setAtBottom] = useState(true);
@@ -1445,20 +1446,28 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 			</div>
 
 			{/* Tablet: the artifacts panel takes the right 45% beside the
-			    transcript. Phone: a full-height sheet above it. One shared
-			    component, CSS picks the surface. */}
+			    transcript. Phone: a full-height sheet above it. One instance
+			    swaps surface classes on the breakpoint, so state and the
+			    single fetch survive rotation. */}
 			{artifactsOpen && (
 				<aside
-					aria-label="Artifacts"
-					className="hidden w-[45%] min-w-0 shrink-0 border-l border-base-content/8 md:flex md:flex-col"
+					aria-label="Artifacts panel"
+					className={
+						tablet
+							? "flex w-[45%] min-w-0 shrink-0 flex-col border-l border-base-content/8"
+							: "fixed inset-0 z-40 flex flex-col bg-base-100"
+					}
+					style={
+						tablet
+							? undefined
+							: {
+									paddingTop: "var(--safe-top, 0px)",
+									paddingBottom: "var(--safe-bottom, 0px)",
+								}
+					}
 				>
 					<ArtifactPanel sessionKey={sessionKey} onClose={() => toggleArtifacts(false)} />
 				</aside>
-			)}
-			{artifactsOpen && (
-				<div className="fixed inset-0 z-40 flex flex-col bg-base-100 md:hidden">
-					<ArtifactPanel sessionKey={sessionKey} onClose={() => toggleArtifacts(false)} />
-				</div>
 			)}
 
 			{/* The answering sheet: slides over the composer bottom-to-top
@@ -1753,4 +1762,20 @@ function TodoRow({ todo }: { todo: Todo }) {
 			<span className="min-w-0 truncate">{todo.subject}</span>
 		</li>
 	);
+}
+
+// The artifacts panel swaps surface at Tailwind's md breakpoint; the
+// media query mirrors it so the swap survives rotation without a
+// remount.
+function useTablet(): boolean {
+	const [tablet, setTablet] = useState(
+		() => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches,
+	);
+	useEffect(() => {
+		const mq = window.matchMedia("(min-width: 768px)");
+		const onChange = (e: MediaQueryListEvent) => setTablet(e.matches);
+		mq.addEventListener("change", onChange);
+		return () => mq.removeEventListener("change", onChange);
+	}, []);
+	return tablet;
 }

@@ -3,7 +3,6 @@ import { type Artifact, artifactFileUrl, getArtifacts } from "../api";
 import { FaChevronLeft, FaChevronRight, FaFileCode, FaFileLines, FaImages, FaXmark } from "./fa";
 import { Markdown } from "./Markdown";
 import { Spinner } from "./Spinner";
-import { useStagedClose } from "./useStagedClose";
 
 type PanelState =
 	| { s: "loading" }
@@ -30,7 +29,9 @@ function kindLabel(kind: Artifact["kind"]): string {
 function fmtTime(ms?: number): string {
 	if (!ms) return "";
 	const d = new Date(ms);
-	return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+	const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+	if (d.toDateString() === new Date().toDateString()) return time;
+	return `${d.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
 }
 
 // The tablet side panel and the phone sheet share one component: the
@@ -44,12 +45,13 @@ export function ArtifactPanel({
 	sessionKey: string;
 	onClose: () => void;
 }) {
-	const { close } = useStagedClose(onClose);
 	const [state, setState] = useState<PanelState>({ s: "loading" });
 	const [view, setView] = useState<PanelView>({ s: "list" });
 
 	useEffect(() => {
 		let alive = true;
+		setView({ s: "list" });
+		setState({ s: "loading" });
 		getArtifacts(sessionKey)
 			.then((res) => {
 				if (alive) setState({ s: "ok", arts: res.artifacts });
@@ -64,7 +66,8 @@ export function ArtifactPanel({
 		};
 	}, [sessionKey]);
 
-	const arts = state.s === "ok" ? state.arts : [];
+	// The derivation walks oldest-first; the panel reads newest-first.
+	const arts = state.s === "ok" ? [...state.arts].reverse() : [];
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col bg-base-100">
@@ -89,7 +92,7 @@ export function ArtifactPanel({
 				<button
 					type="button"
 					aria-label="Close artifacts"
-					onClick={close}
+					onClick={onClose}
 					className="press-scale ml-auto flex size-11 items-center justify-center rounded-xl text-muted active:text-base-content"
 				>
 					<FaXmark size={20} />
@@ -97,7 +100,11 @@ export function ArtifactPanel({
 			</header>
 
 			{state.s === "loading" && (
-				<div className="flex flex-1 items-center justify-center">
+				<div
+					role="status"
+					aria-label="Loading artifacts"
+					className="flex flex-1 items-center justify-center"
+				>
 					<Spinner size={22} />
 				</div>
 			)}
@@ -108,6 +115,8 @@ export function ArtifactPanel({
 						type="button"
 						className="press-scale rounded-xl bg-base-300/60 px-4 py-2 text-[13px] text-base-content active:bg-base-300"
 						onClick={() => {
+							// the alive guard above is gone by now; a fresh
+							// session key cannot arrive between render and tap
 							setState({ s: "loading" });
 							getArtifacts(sessionKey)
 								.then((res) => setState({ s: "ok", arts: res.artifacts }))
@@ -207,30 +216,35 @@ export function ArtifactViewer({
 	if (refs.length === 0) {
 		return <ViewerPlaceholder text="The artifact files are gone." />;
 	}
-	const src = artifactFileUrl(sessionKey, art.seq, refs[slide]);
+	const idx = Math.min(Math.max(slide, 0), refs.length - 1);
+	const src = artifactFileUrl(sessionKey, art.seq, refs[idx]);
 	return (
 		<div className="flex min-h-0 flex-1 flex-col bg-black/80">
 			<div className="flex min-h-0 flex-1 items-center justify-center">
-				<img src={src} alt={art.title} className="max-h-full max-w-full object-contain" />
+				<img
+					src={src}
+					alt={`${art.title} (${idx + 1} of ${refs.length})`}
+					className="max-h-full max-w-full object-contain"
+				/>
 			</div>
 			{refs.length > 1 && (
 				<div className="flex h-12 shrink-0 items-center justify-center gap-2 text-[13px] text-white/90">
 					<button
 						type="button"
 						aria-label="Previous screenshot"
-						onClick={() => onSlide(slidePrev(slide, refs.length))}
-						className="press-scale flex size-10 items-center justify-center rounded-xl active:bg-white/10"
+						onClick={() => onSlide(slidePrev(idx, refs.length))}
+						className="press-scale flex size-11 items-center justify-center rounded-xl active:bg-white/10"
 					>
 						<FaChevronLeft size={16} />
 					</button>
-					<span className="min-w-10 text-center tabular-nums">
-						{slide + 1} / {refs.length}
+					<span aria-live="polite" className="min-w-10 text-center tabular-nums">
+						{idx + 1} / {refs.length}
 					</span>
 					<button
 						type="button"
 						aria-label="Next screenshot"
-						onClick={() => onSlide(slideNext(slide, refs.length))}
-						className="press-scale flex size-10 items-center justify-center rounded-xl active:bg-white/10"
+						onClick={() => onSlide(slideNext(idx, refs.length))}
+						className="press-scale flex size-11 items-center justify-center rounded-xl active:bg-white/10"
 					>
 						<FaChevronRight size={16} />
 					</button>
