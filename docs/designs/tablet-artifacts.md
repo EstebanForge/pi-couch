@@ -11,7 +11,7 @@ Tablet split view: transcript left, artifacts panel right, phone gets a sheet. D
 - D5. Endpoints. `GET /api/sessions/{key}/artifacts` derives the index from transcript `artifact` calls (title, kind, seq, ts, refs). `GET /api/sessions/{key}/artifacts/{id}/file` streams stored bytes jailed to the artifacts root (browse escape-rejection). Image paths stream jailed to the session cwd. Markdown content rides the index payload inline.
 - D6. Viewer. HTML renders in a `sandbox` iframe: `allow-scripts`, never `allow-same-origin`; origin stays opaque, couch token unreachable. Contract: self-contained HTML, inline CSS/JS, images as data URIs, diagrams as inline SVG, no network. Markdown renders through the markdown renderer with mermaid support.
 - D7. Mermaid. One lazy-loaded mermaid chunk, shared component, rendered both in the panel markdown viewer and in the chat transcript (mermaid fences stop rendering as folded code).
-- D8. Panel. Chronological list, newest first, segmented filter chips (All / Images / Pages / HTML). Tap opens viewer, back returns. Empty state: visible "No artifacts yet" placeholder; panel never hides after the split exists. List + viewer only, no tabs.
+- D8. Panel. Chronological list, newest first, segmented filter chips (All / Images / Pages / HTML). Tap opens viewer, back returns. Empty state: visible "No artifacts yet" placeholder (the placeholder rule is about the open panel: while open it never blanks or hides; the reader can still close the whole panel, and that choice is remembered per device). List + viewer only, no tabs.
 - D9. Layout. Split at Tailwind `md` (768px+): transcript ~55%, panel ~45%. Phone keeps today's layout; artifacts open as a full-height sheet. Terminal screen untouched in v1.
 - D10. Doors. Inline transcript chips on every artifact kind (thumbnail/filename for images and files, "Open in panel" for markdown). Chip opens the panel on tablet, the sheet on phone. Live arrival rides the existing transcript SSE (`append` carries full items), no second stream.
 - D11. Scope. Declared artifacts only, full history (whole jsonl derived). Agents on machines without the extension produce none; placeholder covers it, no banner.
@@ -23,12 +23,12 @@ Tablet split view: transcript left, artifacts panel right, phone gets a sheet. D
 - Web: vitest for index mapping, filter reducer, slideshow; konsta-css entries for new Konsta imports.
 - E2E: 1280x800 split render + open artifact + slideshow; 402px sheet; mermaid fence renders in transcript.
 
-## Milestones
+## Milestones (all shipped 2026-12-11)
 
-- A1. Extension tool schema + server index endpoint + file endpoints + Go tests.
-- A2. Tablet split + panel (list, viewer, back, placeholder, slideshow) + phone sheet.
-- A3. Transcript chips + live SSE arrival + mermaid renderer.
-- A4. Filters polish + sandbox hardening + ADR + PLAN.md V13 + CONTEXT.md glossary.
+- A1. Extension tool schema + server index endpoint + file endpoints + Go tests. Commit 6317213 + review pass 22633d1.
+- A2. Tablet split + panel (list, viewer, back, placeholder, slideshow) + phone sheet. Commit d1a3cf7 + review pass 69a568f.
+- A3. Transcript chips + live SSE arrival + mermaid renderer. Commit 52839f3 + review pass 3466794.
+- A4. Filters + ADR-0017 + PLAN.md V13 + CONTEXT.md glossary.
 
 ## Out of scope (later slices)
 

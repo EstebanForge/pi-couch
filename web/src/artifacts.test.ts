@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Artifact, StreamItem } from "./api";
-import { artifactsBySeq, carriesArtifact } from "./artifacts";
+import { type ArtifactFilter, artifactsBySeq, carriesArtifact, filterByKind } from "./artifacts";
 
 const art = (seq: number, title = "T"): Artifact => ({ seq, kind: "markdown", title });
 
@@ -36,5 +36,21 @@ describe("carriesArtifact", () => {
 		).toBe(false);
 		expect(carriesArtifact([{ kind: "text", text: "artifact", seq: 3 }])).toBe(false);
 		expect(carriesArtifact([])).toBe(false);
+	});
+});
+
+describe("filterByKind", () => {
+	const arts: Artifact[] = [
+		{ seq: 1, kind: "markdown", title: "a" },
+		{ seq: 2, kind: "html", title: "b" },
+		{ seq: 3, kind: "images", title: "c" },
+	];
+	it("all keeps the order", () => {
+		expect(filterByKind(arts, "all" satisfies ArtifactFilter).map((a) => a.seq)).toEqual([1, 2, 3]);
+	});
+	it("each kind narrows to itself", () => {
+		expect(filterByKind(arts, "markdown").map((a) => a.seq)).toEqual([1]);
+		expect(filterByKind(arts, "html").map((a) => a.seq)).toEqual([2]);
+		expect(filterByKind(arts, "images").map((a) => a.seq)).toEqual([3]);
 	});
 });

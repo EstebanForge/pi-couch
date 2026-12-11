@@ -13,3 +13,10 @@ export function artifactsBySeq(arts: Artifact[]): Map<number, Artifact> {
 export function carriesArtifact(items: StreamItem[]): boolean {
 	return items.some((it) => it.kind === "tool_call" && it.tool_name === "artifact");
 }
+
+export type ArtifactFilter = "all" | "markdown" | "html" | "images";
+
+// The panel list filter (D8): segmented chips over the kinds.
+export function filterByKind(arts: Artifact[], f: ArtifactFilter): Artifact[] {
+	return f === "all" ? arts : arts.filter((a) => a.kind === f);
+}

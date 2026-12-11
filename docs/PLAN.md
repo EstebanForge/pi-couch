@@ -31,6 +31,7 @@ One Android-first client that shows every pi session on this server, drives them
 - V10. Search. Over the open transcript in M4, across all sessions later.
 - V11. Files tab. Browse a Repo's tree, open raw file, download. A cwd outside any repo browses the cwd itself (2026-12-08).
 - V12. Status badge only. Presence beyond Status is cut with guests.
+- V13. Artifacts panel (ADR-0017): tablet split with the agent-declared artifacts beside the transcript, phone sheet below md. Kinds: markdown pages, self-contained html in a sandboxed iframe, image slideshows. Transcript chips open the panel focused; live arrival rides the transcript SSE; mermaid fences render in chat and panel from one lazy chunk.
 
 ### Drive
 

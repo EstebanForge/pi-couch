@@ -28,6 +28,10 @@ _Avoid_: note, review, remark
 Submitting input to a Session while its agent is running. Pi queues it by its own steering rules.
 _Avoid_: interrupt, injection
 
+**Artifact**:
+A visual deliverable the agent declares through the `artifact` tool: a markdown page, a self-contained html page, or a set of images. The declaration lives in the Session file; the bytes live in the artifacts dir, one folder per session. The panel and the transcript chips are views over the same records.
+_Avoid_: attachment, output, deliverable, file
+
 **Driver**:
 The one live process allowed to submit input to a Session.
 _Avoid_: owner, backend, controller

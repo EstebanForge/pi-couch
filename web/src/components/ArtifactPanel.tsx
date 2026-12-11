@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type Artifact, artifactFileUrl } from "../api";
+import { type ArtifactFilter, filterByKind } from "../artifacts";
 import { FaChevronLeft, FaChevronRight, FaFileCode, FaFileLines, FaImages, FaXmark } from "./fa";
 import { Markdown } from "./Markdown";
 import { Spinner } from "./Spinner";
@@ -65,6 +66,7 @@ export function ArtifactPanel({
 	focus?: { seq: number; n: number } | null;
 }) {
 	const [view, setView] = useState<PanelView>({ s: "list" });
+	const [filter, setFilter] = useState<ArtifactFilter>("all");
 
 	// A chip tap focuses its artifact exactly once: later refetches or
 	// reopens must not yank the reader back (round-3 review).
@@ -77,8 +79,9 @@ export function ArtifactPanel({
 		}
 	}, [focus, arts]);
 
-	// The derivation walks oldest-first; the panel reads newest-first.
-	const list = arts === null ? [] : [...arts].reverse();
+	// The derivation walks oldest-first; the panel reads newest-first
+	// through the kind filter (D8).
+	const list = arts === null ? [] : filterByKind([...arts].reverse(), filter);
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col bg-base-100">
@@ -132,11 +135,32 @@ export function ArtifactPanel({
 				</div>
 			)}
 			{arts !== null && !artsFailed && view.s === "list" && (
+				<div
+					className="flex gap-1.5 overflow-x-auto border-b border-base-content/6 px-3 py-1.5"
+					style={{ scrollbarWidth: "none" }}
+				>
+					{(["all", "images", "markdown", "html"] as const).map((f) => (
+						<button
+							key={f}
+							type="button"
+							className={`press-scale min-h-[30px] shrink-0 rounded-lg px-2.5 text-[12px] font-medium transition-all ${
+								filter === f
+									? "bg-base-300 text-accent"
+									: "bg-base-300/40 text-base-content/80 active:bg-base-300"
+							}`}
+							onClick={() => setFilter(f)}
+						>
+							{f === "all" ? "All" : f === "markdown" ? "Pages" : f === "html" ? "HTML" : "Images"}
+						</button>
+					))}
+				</div>
+			)}
+			{arts !== null && !artsFailed && view.s === "list" && (
 				<div className="min-h-0 flex-1 overflow-y-auto">
 					{list.length === 0 ? (
 						<div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-[13px] text-muted">
 							<FaImages size={22} className="text-base-content/30" />
-							<span>No artifacts yet.</span>
+							<span>{filter === "all" ? "No artifacts yet." : "No artifacts of this kind."}</span>
 							<span className="text-[12px]">
 								Ask the agent for a page, a plan or screenshots: it declares them with the artifact
 								tool.
