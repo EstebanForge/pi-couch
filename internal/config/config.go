@@ -59,6 +59,17 @@ type Config struct {
 	// Tailscale-App-Capabilities header admits tailnet-identity clients.
 	// Empty keeps the loopback TCP listener as the only door.
 	IdentitySocket string `toml:"identity_socket"`
+
+	// Dictate points at the server-side speech-to-text sidecar (Parakeet
+	// via sherpa-onnx, loopback only). Empty disables dictation: the
+	// endpoint 404s and the composer hides the mic.
+	Dictate DictateConfig `toml:"dictate"`
+}
+
+// DictateConfig is the [dictate] table.
+type DictateConfig struct {
+	// HTTP address of the sidecar, e.g. 127.0.0.1:8100. Empty = disabled.
+	Addr string `toml:"addr"`
 }
 
 // Defaults returns the config used when the file is absent or a key is

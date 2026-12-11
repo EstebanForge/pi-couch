@@ -1,13 +1,11 @@
-// Parked 2026-10-18: dictation is disabled client-side until the
-// server-side Whisper backend replaces the platform recognizer (30s
-// session caps, per-device quirks). The native bridge and tests stay
-// for revival; Composer ships a send-only button until then.
-
 // Web Speech dictation: browser-provided speech recognition, no key,
-// no server round trip. Chromium ships it; the Android WebView may not,
-// so callers feature-detect and hide the control. Finals commit into
-// the draft; interim results are deliberately ignored (a controlled
-// textarea plus a live hypothesis fights the draft state for no gain).
+// no server round trip. Now the FALLBACK path: the preferred engine is
+// the server sidecar in dictate-server.ts (Parakeet v3), which the
+// Composer prefers when its endpoint answers. Chromium ships Web
+// Speech; the Android WebView may not, so callers feature-detect and
+// hide the control. Finals commit into the draft; interim results are
+// deliberately ignored (a controlled textarea plus a live hypothesis
+// fights the draft state for no gain).
 //
 // A mic-less engine can start() and then never fire anything - no
 // result, no error, no end (observed in headless Chromium) - so a

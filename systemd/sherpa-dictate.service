@@ -1,0 +1,16 @@
+[Unit]
+Description=Pi Couch dictation sidecar (sherpa-onnx Parakeet v3)
+After=network.target
+
+[Service]
+ExecStart=%h/Apps/sherpa-onnx/dictate-sidecar/dictate-sidecar -addr 127.0.0.1:8100 -model %h/.local/share/sherpa-onnx/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
+Restart=on-failure
+RestartSec=5
+# ~1.1G steady (int8 model); the onnxruntime load phase spikes past
+# 1.5G briefly and a tight high watermark pins it in reclaim churn
+# (D-state, thousands of high events) before it ever binds.
+MemoryHigh=2500M
+MemoryMax=4G
+
+[Install]
+WantedBy=default.target

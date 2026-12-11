@@ -81,3 +81,12 @@ rex_socket = ""
 #   tailscale serve --bg --https=48443 unix:<path>
 # Empty keeps the loopback TCP listener as the only door (token-gated).
 identity_socket = ""
+
+# Server-side dictation: the sherpa-onnx sidecar serving Parakeet v3
+# (loopback only; see systemd/sherpa-dictate.service). When set, the
+# composer's mic records a 16 kHz mono WAV and transcribes through
+# POST /api/dictate. Empty disables dictation: the endpoint 404s and
+# the phone falls back to browser/native recognizers or hides the mic.
+[dictate]
+#   addr = "127.0.0.1:8100"
+addr = ""

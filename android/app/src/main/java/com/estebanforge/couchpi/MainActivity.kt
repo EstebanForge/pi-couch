@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.webkit.PermissionRequest
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -67,6 +68,11 @@ class MainActivity : Activity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     private val fileReq = 7001
+
+    // Pending getUserMedia prompt from the page: the WebView asks through
+    // onPermissionRequest and must receive exactly one grant or deny, or
+    // the page's mic goes silent until a reload.
+    private var pendingWebMic: PermissionRequest? = null
 
     // Reachability loop for the error page: generations cancel stale
     // retries the moment a new load or a fresh failure takes over.
@@ -537,6 +543,24 @@ class MainActivity : Activity() {
                     return true
                 }
 
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    val wantsMic = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                    if (!wantsMic) {
+                        request.deny()
+                        return
+                    }
+                    runOnUiThread {
+                        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            request.grant(request.resources)
+                        } else {
+                            pendingWebMic = request
+                            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), micWebReq)
+                        }
+                    }
+                }
+
                 override fun onShowFileChooser(
                     webView: WebView?,
                     callback: ValueCallback<Array<Uri>>,
@@ -724,6 +748,16 @@ class MainActivity : Activity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == micWebReq) {
+            val req = pendingWebMic
+            pendingWebMic = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && req != null) {
+                req.grant(req.resources)
+            } else {
+                req?.deny()
+            }
+            return
+        }
         if (requestCode != speechReq) return
         val lang = pendingSpeechLang
         pendingSpeechLang = null
@@ -972,6 +1006,7 @@ class MainActivity : Activity() {
         // :48443 — the live serve port (moved from 8443 on 2026-10-26).
         const val PREF_URL = "url"
         const val speechReq = 7002
+        const val micWebReq = 7003
 
         // ADR-0015 embedded mode: the loopback port is a setting (stable
         // WebView origin), the upstream is the user's own server address

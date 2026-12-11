@@ -26,6 +26,8 @@ import {
 	uploadAttachments,
 	useAttachmentState,
 } from "../attachments";
+import { dictationSupported, startDictation } from "../chat/dictate";
+import { probeServerDictation, startServerDictation } from "../chat/dictate-server";
 import { dispositionFor } from "../chat/disposition";
 import { ESC_SETTLE_MS, orderKeys, type QuickKey } from "../chat/quick-keys";
 import { hapticConfirm, hapticTick } from "../haptics";
@@ -47,9 +49,11 @@ import {
 	FaCheck,
 	FaChevronDown,
 	FaChevronLeft,
+	FaMicrophone,
 	FaPaperclip,
 	FaPaperPlane,
 	FaSparkles,
+	FaStop,
 	FaTableCellsLarge,
 	FaXmark,
 } from "./fa";
@@ -94,7 +98,66 @@ export const Composer = memo(function Composer(props: {
 		output: string;
 		code: number;
 	} | null>(null);
+	// Dictation: server engine (Parakeet sidecar) when the endpoint
+	// answers, legacy browser/native recognizers otherwise.
+	const [micMode, setMicMode] = useState<"server" | "legacy" | "none">("none");
+	const [micState, setMicState] = useState<"off" | "rec" | "busy">("off");
+	const micActive = useRef<{ stop: () => void | Promise<void> } | null>(null);
 	const quickCmds = useMemo(() => quickCommands(), []);
+
+	useEffect(() => {
+		let alive = true;
+		void probeServerDictation().then((ok) => {
+			if (alive) setMicMode(ok ? "server" : dictationSupported() ? "legacy" : "none");
+		});
+		return () => {
+			alive = false;
+			void micActive.current?.stop();
+			micActive.current = null;
+		};
+	}, []);
+
+	const micFail = () => {
+		setNotice("Dictation failed.");
+		setMicState("off");
+		micActive.current = null;
+	};
+
+	const micAppend = (t: string) => setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t));
+
+	const toggleMic = () => {
+		if (props.disabled || micState === "busy") return;
+		const active = micActive.current;
+		if (active) {
+			micActive.current = null;
+			setMicState("busy");
+			void active.stop();
+			return;
+		}
+		setMicState("busy");
+		const start =
+			micMode === "server"
+				? startServerDictation({
+						onFinal: micAppend,
+						onEnd: () => setMicState("off"),
+						onError: micFail,
+					})
+				: Promise.resolve(
+						startDictation({
+							onFinal: micAppend,
+							onEnd: () => setMicState("off"),
+							onError: micFail,
+						}),
+					);
+		void start.then((d) => {
+			if (!d) {
+				micFail();
+				return;
+			}
+			micActive.current = d;
+			setMicState("rec");
+		});
+	};
 	const qaQ = qaFilter.trim().toLowerCase();
 	const qaSkills =
 		qaQ === "" || !skills
@@ -653,6 +716,20 @@ export const Composer = memo(function Composer(props: {
 							{showThinking || "thinking"}
 						</button>
 						<div className="ml-auto" />
+						{micMode !== "none" && (
+							<button
+								type="button"
+								aria-label={micState === "rec" ? "Stop dictation" : "Start dictation"}
+								onClick={toggleMic}
+								className={`press-scale grid h-9 w-9 shrink-0 place-items-center rounded-full ${
+									micState === "rec"
+										? "animate-pulse text-error"
+										: "text-muted active:text-base-content"
+								}`}
+							>
+								{micState === "rec" ? <FaStop size={16} /> : <FaMicrophone size={18} />}
+							</button>
+						)}
 						<button
 							type="button"
 							aria-label="Send"

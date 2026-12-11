@@ -52,6 +52,7 @@ type app struct {
 	accessToken   string // shared secret gating /api and /stream; empty means open
 	uploadDir     string // config uploads_dir; where POST /api/upload lands
 	artifactsDir  string // config artifacts_dir; where the artifact extension stores declared artifact bytes
+	dictateAddr   string // config dictate.addr; speech-to-text sidecar, empty disables dictation
 	home          string // server home; the client tildifies paths against it
 	awaiting      *awaitingDetector
 	bridgeMu      sync.Mutex
@@ -76,7 +77,7 @@ type app struct {
 // or terminals.
 func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.Index, drv driver.Driver, w *pi.Watcher, st *store.Store, pusher *push.Sender) error {
 	home, _ := os.UserHomeDir()
-	a := &app{logger: logger, idx: idx, drv: drv, driverName: cmp.Or(cfg.Driver, "hc"), watcher: w, st: st, pusher: pusher, allowedOrigin: cfg.Origin, accessToken: cfg.AccessToken, uploadDir: cfg.UploadsDir, artifactsDir: cfg.ArtifactsDir, home: home, answered: newDialogMemos(), models: newModelsCache(filepath.Join(st.Dir(), "models.json")), memory: newMemoryProbe(cfg.MemoryURL, cfg.MemorySecret), dialogLatch: map[string]*dialogWire{}, quotas: quotas.NewService(), systemMetrics: newSystemMetricsSampler()}
+	a := &app{logger: logger, idx: idx, drv: drv, driverName: cmp.Or(cfg.Driver, "hc"), watcher: w, st: st, pusher: pusher, allowedOrigin: cfg.Origin, accessToken: cfg.AccessToken, uploadDir: cfg.UploadsDir, artifactsDir: cfg.ArtifactsDir, dictateAddr: cfg.Dictate.Addr, home: home, answered: newDialogMemos(), models: newModelsCache(filepath.Join(st.Dir(), "models.json")), memory: newMemoryProbe(cfg.MemoryURL, cfg.MemorySecret), dialogLatch: map[string]*dialogWire{}, quotas: quotas.NewService(), systemMetrics: newSystemMetricsSampler()}
 	if drv != nil {
 		// The driver's labeled terminals are the detector's agent source:
 		// one events subscription feeds the status quad and the dialog
@@ -258,6 +259,8 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /api/sessions/{key}/ask/answer", a.apiAskAnswer)
 	mux.HandleFunc("POST /api/sessions/{key}/rewind", a.apiRewind)
 	mux.HandleFunc("POST /api/sessions/{key}/model", a.apiModel)
+	mux.HandleFunc("GET /api/dictate", a.apiDictateGet)
+	mux.HandleFunc("POST /api/dictate", a.apiDictatePost)
 	mux.HandleFunc("POST /api/sessions/{key}/thinking", a.apiThinking)
 	mux.HandleFunc("POST /api/bridge/dialog", a.apiBridgeDialog)
 	mux.HandleFunc("POST /api/bridge/rewind", a.apiBridgeRewind)
