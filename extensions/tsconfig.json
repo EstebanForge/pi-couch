@@ -14,5 +14,5 @@
 		"typeRoots": ["../web/node_modules/@types"],
 		"types": ["node"]
 	},
-	"include": ["couch-pi-bridge.ts"]
+	"include": ["couch-pi-bridge.ts", "couch-pi-artifacts.ts"]
 }

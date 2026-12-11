@@ -25,6 +25,12 @@ sessions_dir = ""
 #   uploads_dir = "/tmp/pi-couch-uploads"
 uploads_dir = "/tmp/pi-couch-uploads"
 
+# Where the couch-pi-artifacts extension stores declared artifact
+# bytes, one folder per session uuid. Must match the extension's root
+# (COUCHPI_ARTIFACTS_DIR env on the agent machine).
+#   artifacts_dir = "/home/you/.local/state/couch-pi/artifacts"
+artifacts_dir = ""
+
 # agentmemory health probe, behind the memory chip in the composer.
 # Defaults to localhost:3111. The AGENTMEMORY_URL environment variable
 # overrides this value.

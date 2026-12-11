@@ -1,0 +1,172 @@
+package pi
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Artifact is one agent-declared artifact: the record lives in the
+// transcript's artifact tool call, bytes live in the extension-owned
+// artifacts dir (design doc D1-D5). Refs are plain file names inside
+// the session's artifacts folder; anything with path syntax was never
+// stored there and is dropped.
+type Artifact struct {
+	Seq     int      `json:"seq"`
+	Kind    string   `json:"kind"` // markdown, html, images
+	Title   string   `json:"title"`
+	Time    int64    `json:"time,omitempty"`
+	Content string   `json:"content,omitempty"` // markdown body, inline
+	Refs    []string `json:"refs,omitempty"`    // file names in the artifacts dir
+}
+
+// artifactKinds gates which tool calls count as artifacts; anything
+// else in the transcript is not our contract.
+var artifactKinds = map[string]bool{"markdown": true, "html": true, "images": true}
+
+// artifactRefSafe: extension-generated names are [A-Za-z0-9._-] only;
+// a ref outside that set (slash, ..) never came from the extension.
+func artifactRefSafe(ref string) bool {
+	if ref == "" || len(ref) > 200 {
+		return false
+	}
+	if strings.Contains(ref, "..") {
+		return false
+	}
+	for _, r := range ref {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '.', r == '_', r == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// SessionUUID is the pi session id a jsonl path carries: the stem
+// after the last underscore, or the whole stem for bare names.
+func SessionUUID(meta SessionMeta) string {
+	stem := strings.TrimSuffix(filepath.Base(meta.Path), ".jsonl")
+	if i := strings.LastIndex(stem, "_"); i >= 0 {
+		stem = stem[i+1:]
+	}
+	return stem
+}
+
+// artifactResult is the JSON the extension writes as its tool result:
+// the stored file names live only there, never in the call args.
+type artifactResult struct {
+	Ok   bool     `json:"ok"`
+	Refs []string `json:"refs"`
+}
+
+// Artifacts derives the session's declared artifacts from its active
+// branch. The extension pairs each call with its result, where it
+// records the stored file names; calls without a result yet list with
+// no refs.
+func (ix *Index) Artifacts(key string) ([]Artifact, error) {
+	meta, ok := ix.Meta(key)
+	if !ok {
+		return nil, fmt.Errorf("session %q not found", key)
+	}
+	st, err := os.Stat(meta.Path)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := ix.tailEntries(key, meta.Path, st)
+	if err != nil {
+		return nil, err
+	}
+	path := ActivePath(entries)
+
+	var arts []Artifact
+	var callIDs []string
+	refsByCall := map[string][]string{}
+	pos := 0
+	for _, e := range path {
+		if e.Message == nil {
+			switch e.Type {
+			case "custom":
+				pos += len(nativeEventItems(e))
+			case "compaction", "model_change", "branch_summary", "custom_message":
+				pos++
+			}
+			continue
+		}
+		m := e.Message
+		start := pos
+		pos += len(messageItems(e, 0))
+		switch m.Role {
+		case "assistant":
+			offset := 0
+			for _, b := range m.Blocks() {
+				// mirror messageItems: one item per thinking, per
+				// non-empty text, per toolCall block.
+				switch b.Type {
+				case "thinking":
+					offset++
+				case "text":
+					if b.Text != "" {
+						offset++
+					}
+				case "toolCall":
+					seq := start + offset
+					offset++
+					if b.Name != "artifact" {
+						continue
+					}
+					var args struct {
+						Title   string `json:"title"`
+						Kind    string `json:"kind"`
+						Content string `json:"content"`
+					}
+					if json.Unmarshal(b.Arguments, &args) != nil || !artifactKinds[args.Kind] || args.Title == "" {
+						continue
+					}
+					arts = append(arts, Artifact{
+						Seq:     seq,
+						Kind:    args.Kind,
+						Title:   args.Title,
+						Time:    m.Timestamp,
+						Content: args.Content,
+					})
+					callIDs = append(callIDs, b.ID)
+				}
+			}
+		case "toolResult":
+			if m.ToolCallID == "" {
+				continue
+			}
+			if _, seen := refsByCall[m.ToolCallID]; seen {
+				continue
+			}
+			for _, b := range m.Blocks() {
+				if b.Type != "text" {
+					continue
+				}
+				var res artifactResult
+				if json.Unmarshal([]byte(b.Text), &res) == nil && res.Ok {
+					refs := make([]string, 0, len(res.Refs))
+					for _, ref := range res.Refs {
+						if artifactRefSafe(ref) {
+							refs = append(refs, ref)
+						}
+					}
+					if len(refs) > 0 {
+						refsByCall[m.ToolCallID] = refs
+					}
+				}
+				break
+			}
+		}
+	}
+	for i := range arts {
+		if refs, ok := refsByCall[callIDs[i]]; ok {
+			arts[i].Refs = refs
+		}
+	}
+	return arts, nil
+}

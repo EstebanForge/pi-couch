@@ -27,6 +27,9 @@ type Config struct {
 	// Where uploaded attachments land. Must be readable by the pi
 	// agents (they receive the path inside the prompt).
 	UploadsDir string `toml:"uploads_dir"`
+	// Where the artifact extension stores declared artifact bytes, one
+	// folder per session uuid. Must match the extension's root.
+	ArtifactsDir string `toml:"artifacts_dir"`
 	// agentmemory health probe behind the composer's memory chip.
 	// Defaults to localhost:3111; the AGENTMEMORY_URL env var wins.
 	MemoryURL string `toml:"memory_url"`
@@ -98,6 +101,9 @@ func Load() (Config, error) {
 		if cfg.SessionsDir == "" {
 			cfg.SessionsDir = defaultSessions()
 		}
+		if cfg.ArtifactsDir == "" {
+			cfg.ArtifactsDir = defaultArtifacts()
+		}
 		cfg.AccessToken = cmp.Or(os.Getenv("PICOUCH_ACCESS_TOKEN"), cfg.AccessToken)
 		if err := validateDriver(path, cfg.Driver); err != nil {
 			return Defaults(), err
@@ -112,6 +118,9 @@ func Load() (Config, error) {
 	}
 	if cfg.SessionsDir == "" {
 		cfg.SessionsDir = defaultSessions()
+	}
+	if cfg.ArtifactsDir == "" {
+		cfg.ArtifactsDir = defaultArtifacts()
 	}
 	cfg.AccessToken = cmp.Or(os.Getenv("PICOUCH_ACCESS_TOKEN"), cfg.AccessToken)
 	if err := validateDriver(path, cfg.Driver); err != nil {
@@ -139,4 +148,12 @@ func defaultSessions() string {
 		return ""
 	}
 	return filepath.Join(home, ".pi", "agent", "sessions")
+}
+
+func defaultArtifacts() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".local", "state", "couch-pi", "artifacts")
 }

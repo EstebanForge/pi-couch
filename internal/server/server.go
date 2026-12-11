@@ -51,6 +51,7 @@ type app struct {
 	allowedOrigin string // config origin; the public https origin served through tailscale
 	accessToken   string // shared secret gating /api and /stream; empty means open
 	uploadDir     string // config uploads_dir; where POST /api/upload lands
+	artifactsDir  string // config artifacts_dir; where the artifact extension stores declared artifact bytes
 	home          string // server home; the client tildifies paths against it
 	awaiting      *awaitingDetector
 	bridgeMu      sync.Mutex
@@ -75,7 +76,7 @@ type app struct {
 // or terminals.
 func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.Index, drv driver.Driver, w *pi.Watcher, st *store.Store, pusher *push.Sender) error {
 	home, _ := os.UserHomeDir()
-	a := &app{logger: logger, idx: idx, drv: drv, driverName: cmp.Or(cfg.Driver, "hc"), watcher: w, st: st, pusher: pusher, allowedOrigin: cfg.Origin, accessToken: cfg.AccessToken, uploadDir: cfg.UploadsDir, home: home, answered: newDialogMemos(), models: newModelsCache(filepath.Join(st.Dir(), "models.json")), memory: newMemoryProbe(cfg.MemoryURL, cfg.MemorySecret), dialogLatch: map[string]*dialogWire{}, quotas: quotas.NewService(), systemMetrics: newSystemMetricsSampler()}
+	a := &app{logger: logger, idx: idx, drv: drv, driverName: cmp.Or(cfg.Driver, "hc"), watcher: w, st: st, pusher: pusher, allowedOrigin: cfg.Origin, accessToken: cfg.AccessToken, uploadDir: cfg.UploadsDir, artifactsDir: cfg.ArtifactsDir, home: home, answered: newDialogMemos(), models: newModelsCache(filepath.Join(st.Dir(), "models.json")), memory: newMemoryProbe(cfg.MemoryURL, cfg.MemorySecret), dialogLatch: map[string]*dialogWire{}, quotas: quotas.NewService(), systemMetrics: newSystemMetricsSampler()}
 	if drv != nil {
 		// The driver's labeled terminals are the detector's agent source:
 		// one events subscription feeds the status quad and the dialog
@@ -242,6 +243,8 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /api/sessions/{key}/changes", a.apiChanges)
 	mux.HandleFunc("GET /api/sessions/{key}/items/{seq}", a.apiItem)
 	mux.HandleFunc("GET /api/sessions/{key}/items/{seq}/image", a.apiItemImage)
+	mux.HandleFunc("GET /api/sessions/{key}/artifacts", a.apiArtifacts)
+	mux.HandleFunc("GET /api/sessions/{key}/artifacts/{seq}/file", a.apiArtifactFile)
 	mux.HandleFunc("GET /api/sessions/{key}/transcript", a.apiTranscriptPage)
 	mux.HandleFunc("GET /api/sessions/{key}/preview", a.apiSessionPreview)
 	mux.HandleFunc("GET /api/sessions/{key}/files", a.apiFiles)
