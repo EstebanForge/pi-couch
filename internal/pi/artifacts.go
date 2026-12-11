@@ -28,7 +28,8 @@ var artifactKinds = map[string]bool{"markdown": true, "html": true, "images": tr
 
 // artifactRefSafe: extension-generated names are [A-Za-z0-9._-] only;
 // a ref outside that set (slash, ..) never came from the extension.
-func artifactRefSafe(ref string) bool {
+// Exported: the file endpoint re-checks before touching disk.
+func ArtifactRefSafe(ref string) bool {
 	if ref == "" || len(ref) > 200 {
 		return false
 	}
@@ -84,7 +85,7 @@ func (ix *Index) Artifacts(key string) ([]Artifact, error) {
 
 	var arts []Artifact
 	var callIDs []string
-	refsByCall := map[string][]string{}
+	verdicts := map[string]artifactResult{}
 	pos := 0
 	for _, e := range path {
 		if e.Message == nil {
@@ -126,13 +127,16 @@ func (ix *Index) Artifacts(key string) ([]Artifact, error) {
 					if json.Unmarshal(b.Arguments, &args) != nil || !artifactKinds[args.Kind] || args.Title == "" {
 						continue
 					}
-					arts = append(arts, Artifact{
-						Seq:     seq,
-						Kind:    args.Kind,
-						Title:   args.Title,
-						Time:    m.Timestamp,
-						Content: args.Content,
-					})
+					art := Artifact{
+						Seq:   seq,
+						Kind:  args.Kind,
+						Title: args.Title,
+						Time:  m.Timestamp,
+					}
+					if args.Kind == "markdown" {
+						art.Content = args.Content
+					}
+					arts = append(arts, art)
 					callIDs = append(callIDs, b.ID)
 				}
 			}
@@ -140,7 +144,7 @@ func (ix *Index) Artifacts(key string) ([]Artifact, error) {
 			if m.ToolCallID == "" {
 				continue
 			}
-			if _, seen := refsByCall[m.ToolCallID]; seen {
+			if _, seen := verdicts[m.ToolCallID]; seen {
 				continue
 			}
 			for _, b := range m.Blocks() {
@@ -148,25 +152,32 @@ func (ix *Index) Artifacts(key string) ([]Artifact, error) {
 					continue
 				}
 				var res artifactResult
-				if json.Unmarshal([]byte(b.Text), &res) == nil && res.Ok {
+				if json.Unmarshal([]byte(b.Text), &res) == nil {
 					refs := make([]string, 0, len(res.Refs))
 					for _, ref := range res.Refs {
-						if artifactRefSafe(ref) {
+						if ArtifactRefSafe(ref) {
 							refs = append(refs, ref)
 						}
 					}
-					if len(refs) > 0 {
-						refsByCall[m.ToolCallID] = refs
-					}
+					res.Refs = refs
+					verdicts[m.ToolCallID] = res
 				}
 				break
 			}
 		}
 	}
-	for i := range arts {
-		if refs, ok := refsByCall[callIDs[i]]; ok {
-			arts[i].Refs = refs
+	kept := make([]Artifact, 0, len(arts))
+	for i, art := range arts {
+		v, done := verdicts[callIDs[i]]
+		if done && !v.Ok {
+			// the declaration failed on the agent machine; an empty panel
+			// entry would only confuse
+			continue
 		}
+		if done {
+			art.Refs = v.Refs
+		}
+		kept = append(kept, art)
 	}
-	return arts, nil
+	return kept, nil
 }

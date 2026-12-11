@@ -70,7 +70,7 @@ func TestAPIArtifactFile(t *testing.T) {
 	a.artifactsDir = t.TempDir()
 	want := writeArtifactFixture(t, a, sub)
 
-	req := httptest.NewRequest(http.MethodGet, "/api/sessions/s1/artifacts/1/file", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/sessions/s1/artifacts/1/file/dashboard-ab12.html", nil)
 	req.Host = "127.0.0.1:8090"
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -80,24 +80,28 @@ func TestAPIArtifactFile(t *testing.T) {
 	if rec.Body.String() != string(want) {
 		t.Fatal("html bytes mismatch")
 	}
-	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+	if ct := rec.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
 		t.Fatalf("content-type = %q", ct)
 	}
 	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
 		t.Fatalf("cache-control = %q", cc)
 	}
+	if csp := rec.Header().Get("Content-Security-Policy"); csp == "" {
+		t.Fatal("CSP sandbox missing")
+	}
 	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatal("nosniff missing")
 	}
 
-	// ref index out of range, unknown seq, unknown key, bad seq
+	// unknown ref, unknown seq, unknown key, bad seq, markdown with no
+	// stored bytes, ref not belonging to the artifact
 	for _, path := range []string{
-		"/api/sessions/s1/artifacts/1/file?n=5",
-		"/api/sessions/s1/artifacts/999/file",
-		"/api/sessions/s1/artifacts/xx/file",
-		"/api/sessions/nope/artifacts/1/file",
-		// markdown artifacts have no refs: nothing to serve
-		"/api/sessions/s1/artifacts/2/file",
+		"/api/sessions/s1/artifacts/1/file/nope.html",
+		"/api/sessions/s1/artifacts/999/file/dashboard-ab12.html",
+		"/api/sessions/s1/artifacts/xx/file/dashboard-ab12.html",
+		"/api/sessions/nope/artifacts/1/file/dashboard-ab12.html",
+		"/api/sessions/s1/artifacts/2/file/plan.md",
+		"/api/sessions/s1/artifacts/2/file/dashboard-ab12.html",
 	} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Host = "127.0.0.1:8090"
@@ -126,7 +130,7 @@ func TestAPIArtifactFileImageRefs(t *testing.T) {
 		`{"type":"message","id":"c","parentId":"a","timestamp":"2026-10-10T12:00:02.000Z","message":{"role":"assistant","content":[{"type":"toolCall","id":"tc1","name":"artifact","arguments":{"title":"Shots","kind":"images"}}],"timestamp":1760000002000}}`,
 		`{"type":"message","id":"d","parentId":"c","timestamp":"2026-10-10T12:00:03.000Z","message":{"role":"toolResult","toolName":"artifact","toolCallId":"tc1","content":[{"type":"text","text":"{\"ok\":true,\"refs\":[\"img-0.png\"]}"}],"timestamp":1760000003000}}`)
 
-	req := httptest.NewRequest(http.MethodGet, "/api/sessions/s1/artifacts/1/file", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/sessions/s1/artifacts/1/file/img-0.png", nil)
 	req.Host = "127.0.0.1:8090"
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -135,5 +139,20 @@ func TestAPIArtifactFileImageRefs(t *testing.T) {
 	}
 	if ct := rec.Header().Get("Content-Type"); ct != "image/png" {
 		t.Fatalf("content-type = %q", ct)
+	}
+
+	// html bytes misnamed .png must never ride an image ref
+	if err := os.WriteFile(filepath.Join(dir, "img-1-x.png"), []byte("<html><script>alert(1)</script></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeLines(t, filepath.Join(sub, "s1.jsonl"),
+		`{"type":"message","id":"e","parentId":"d","timestamp":"2026-10-10T12:00:04.000Z","message":{"role":"assistant","content":[{"type":"toolCall","id":"tc2","name":"artifact","arguments":{"title":"More shots","kind":"images"}}],"timestamp":1760000004000}}`,
+		`{"type":"message","id":"f","parentId":"e","timestamp":"2026-10-10T12:00:05.000Z","message":{"role":"toolResult","toolName":"artifact","toolCallId":"tc2","content":[{"type":"text","text":"{\"ok\":true,\"refs\":[\"img-0.png\",\"img-1-x.png\"]}"}],"timestamp":1760000005000}}`)
+	req = httptest.NewRequest(http.MethodGet, "/api/sessions/s1/artifacts/3/file/img-1-x.png", nil)
+	req.Host = "127.0.0.1:8090"
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("html-as-png code = %d, want 404", rec.Code)
 	}
 }

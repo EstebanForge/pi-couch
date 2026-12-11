@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/EstebanForge/couch-pi/internal/pi"
 )
@@ -27,10 +26,21 @@ func (a *app) apiArtifacts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"artifacts": arts})
 }
 
-// apiArtifactFile serves one stored artifact file: html bytes or an
-// image the extension copied into the session's artifacts dir. Refs
-// are bare names vetted by the derivation, so the join stays inside
-// the per-session folder by construction.
+// imageMime allowlist: only real images serve from kind=images, so an
+// html payload misnamed .png can never ride an img ref as text/html.
+var imageMime = map[string]bool{
+	"image/png":  true,
+	"image/jpeg": true,
+	"image/gif":  true,
+	"image/webp": true,
+	"image/bmp":  true,
+}
+
+// apiArtifactFile serves one stored artifact file. The ref rides the
+// URL, so the immutable cache keys on the stored name (write-once)
+// instead of a seq that a rewind can renumber. Every response carries
+// CSP sandbox: an html artifact opened as a top-level page gets an
+// opaque origin and cannot touch the couch token or /api.
 func (a *app) apiArtifactFile(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
 	meta, ok := a.idx.Meta(key)
@@ -40,6 +50,11 @@ func (a *app) apiArtifactFile(w http.ResponseWriter, r *http.Request) {
 	}
 	seq, err := strconv.Atoi(r.PathValue("seq"))
 	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	ref := r.PathValue("ref")
+	if !pi.ArtifactRefSafe(ref) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
@@ -55,38 +70,69 @@ func (a *app) apiArtifactFile(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	if art == nil || len(art.Refs) == 0 {
+	if art == nil {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	n := 0
-	if r.URL.Query().Has("n") {
-		if n, err = strconv.Atoi(r.URL.Query().Get("n")); err != nil || n < 0 || n >= len(art.Refs) {
+	known := false
+	for _, name := range art.Refs {
+		if name == ref {
+			known = true
+			break
+		}
+	}
+	if !known {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	var mime string
+	switch art.Kind {
+	case "html":
+		// typed by the declaration, not sniffed: pages starting with
+		// <svg or <?xml sniff to text/plain and render as source
+		mime = "text/html; charset=utf-8"
+	case "images":
+		f, err := os.Open(filepath.Join(a.artifactsDir, pi.SessionUUID(meta), ref))
+		if err != nil {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
-	}
-	ref := art.Refs[n]
-	if ref != filepath.Base(ref) || strings.Contains(ref, "..") {
+		defer f.Close()
+		head := make([]byte, 512)
+		n, _ := f.Read(head)
+		f.Seek(0, 0)
+		sniffed := http.DetectContentType(head[:n])
+		if !imageMime[sniffed] {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		serveArtifact(w, r, ref, f, sniffed)
+		return
+	default:
+		// markdown has no stored bytes
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	path := filepath.Join(a.artifactsDir, pi.SessionUUID(meta), ref)
-	data, err := os.ReadFile(path)
+	f, err := os.Open(filepath.Join(a.artifactsDir, pi.SessionUUID(meta), ref))
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	sniff := data
-	if len(sniff) > 512 {
-		sniff = sniff[:512]
+	defer f.Close()
+	serveArtifact(w, r, ref, f, mime)
+}
+
+func serveArtifact(w http.ResponseWriter, r *http.Request, ref string, f *os.File, mime string) {
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
 	}
-	mime := http.DetectContentType(sniff)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts")
 	w.Header().Set("Content-Type", mime)
-	// Artifact files are write-once under generated names; the bytes
-	// never change, so the phone can cache forever.
+	// Artifact files are write-once under uuid names; the bytes never
+	// change, so the phone can cache forever.
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.Write(data)
+	http.ServeContent(w, r, ref, st.ModTime(), f)
 }

@@ -244,7 +244,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /api/sessions/{key}/items/{seq}", a.apiItem)
 	mux.HandleFunc("GET /api/sessions/{key}/items/{seq}/image", a.apiItemImage)
 	mux.HandleFunc("GET /api/sessions/{key}/artifacts", a.apiArtifacts)
-	mux.HandleFunc("GET /api/sessions/{key}/artifacts/{seq}/file", a.apiArtifactFile)
+	mux.HandleFunc("GET /api/sessions/{key}/artifacts/{seq}/file/{ref}", a.apiArtifactFile)
 	mux.HandleFunc("GET /api/sessions/{key}/transcript", a.apiTranscriptPage)
 	mux.HandleFunc("GET /api/sessions/{key}/preview", a.apiSessionPreview)
 	mux.HandleFunc("GET /api/sessions/{key}/files", a.apiFiles)

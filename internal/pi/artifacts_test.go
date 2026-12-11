@@ -253,3 +253,61 @@ func TestArtifactsEmpty(t *testing.T) {
 		t.Fatal("unknown key must error")
 	}
 }
+
+// A failed assistant turn appends an error item after the blocks; the
+// error item must not shift later artifact seqs (parity with the
+// transcript render).
+func TestArtifactsSeqParityFailedTurn(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "sess")
+	path := filepath.Join(sub, "s1.jsonl")
+	args := mustQuote(t, map[string]any{"title": "P", "kind": "markdown", "content": "x"})
+	errTurn := `{"type":"message","id":"c","parentId":"b","timestamp":"2026-10-10T12:00:02.000Z","message":{"role":"assistant","stopReason":"error","content":[{"type":"toolCall","id":"tc1","name":"artifact","arguments":` + args + `}],"errorMessage":"provider exploded","timestamp":1760000002000}}`
+	writeArtifactSession(t, path, headerLine, msgLine("b", "", "first"), errTurn,
+		artifactResultLine("d", "c", "tc1", mustQuote(t, map[string]any{"ok": true})),
+		msgLine("e", "d", "second"))
+
+	ix := NewIndex(dir)
+	arts, err := ix.Artifacts("s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(arts) != 1 {
+		t.Fatalf("artifacts = %d, want 1", len(arts))
+	}
+	_, items, err := ix.Transcript("s1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	callSeq := -1
+	for _, it := range items {
+		if it.Kind == "tool_call" && it.ToolName == "artifact" {
+			callSeq = it.Seq
+		}
+	}
+	if arts[0].Seq != callSeq {
+		t.Fatalf("artifact seq = %d, transcript tool_call seq = %d", arts[0].Seq, callSeq)
+	}
+}
+
+// A failed declaration (extension replied ok:false) must not surface
+// as an empty panel entry.
+func TestArtifactsDropsFailedDeclarations(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "sess")
+	path := filepath.Join(sub, "s1.jsonl")
+	args := mustQuote(t, map[string]any{"title": "Broken", "kind": "html", "file": "/x/y.html"})
+	writeArtifactSession(t, path, headerLine, msgLine("b", "", "first"),
+		artifactCallLine("c", "b", "tc1", args),
+		artifactResultLine("d", "c", "tc1", mustQuote(t, map[string]any{"ok": false, "error": "store_failed"})),
+		artifactCallLine("e", "d", "tc2", mustQuote(t, map[string]any{"title": "Good", "kind": "markdown", "content": "ok"})))
+
+	ix := NewIndex(dir)
+	arts, err := ix.Artifacts("s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(arts) != 1 || arts[0].Title != "Good" {
+		t.Fatalf("artifacts = %+v, want only the good one", arts)
+	}
+}
