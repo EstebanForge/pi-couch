@@ -1,0 +1,7 @@
+{
+  "artifacts": [
+    { "seq": 3, "kind": "markdown", "title": "Migration plan", "time": 1760000002000, "content": "# Plan\n\nStep one." },
+    { "seq": 6, "kind": "html", "title": "Dashboard", "time": 1760000005000, "refs": ["dashboard-ab12.html"] },
+    { "seq": 9, "kind": "images", "title": "Login flow shots", "time": 1760000008000, "refs": ["img-0-1111.png", "img-1-2222.png", "img-2-3333.png"] }
+  ]
+}

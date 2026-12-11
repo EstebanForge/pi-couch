@@ -1,0 +1,147 @@
+// Tablet E2E: the artifacts panel as a split (md+) and as a phone
+// sheet. Same production bundle and fixture as mobile.mjs; this file
+// only changes the emulated metrics. Run via npm run test:e2e or
+// focused: node --test --test-concurrency=1 e2e/tablet.mjs
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { after, afterEach, before, test } from "node:test";
+import { launchBrowser } from "./cdp.mjs";
+import { startFixture } from "./fixture.mjs";
+
+const artifacts = resolve(process.env.E2E_ARTIFACTS ?? "test-results/tablet");
+
+let fixture;
+let browser;
+let page;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function eventually(check, label, timeoutMs = 5000) {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		if (await check()) return;
+		await sleep(50);
+	}
+	throw new Error(`timed out waiting for ${label}`);
+}
+async function open(path = "/") {
+	await page.navigate(`${fixture.origin}${path}`);
+}
+async function setViewport(width, height, mobile) {
+	await page.send("Emulation.setDeviceMetricsOverride", {
+		width,
+		height,
+		deviceScaleFactor: 2,
+		mobile,
+		screenWidth: width,
+		screenHeight: height,
+	});
+}
+async function panelProbe() {
+	return page.evaluate(`(() => {
+		const aside = document.querySelector('aside[aria-label="Artifacts"]');
+		const sheet = [...document.querySelectorAll('div.fixed.inset-0.z-40')].find((n) => n.className.includes("md:hidden"));
+		return {
+			asideVisible: !!aside && aside.offsetWidth > 0,
+			sheetVisible: !!sheet && sheet.offsetHeight > 0,
+			listHasPlan: document.body.innerText.includes("Fixture plan"),
+			listHasPage: document.body.innerText.includes("Fixture page"),
+			listHasShots: document.body.innerText.includes("Fixture shots"),
+		};
+	})()`);
+}
+const toggleArtifacts = () => page.tap('button[aria-label="Artifacts"]');
+const panelBack = () => page.tap('button[aria-label="Back to artifacts"]');
+
+before(async () => {
+	fixture = await startFixture();
+	browser = await launchBrowser(artifacts);
+	page = browser.page;
+	// The 16:9 tablet case: landscape width clears the md breakpoint.
+	await setViewport(1280, 800, false);
+});
+
+after(async () => {
+	try {
+		await browser?.close();
+	} finally {
+		await fixture?.close();
+	}
+});
+
+afterEach(async () => {
+	assert.deepEqual(page.exceptions, [], "uncaught browser exceptions");
+});
+
+test("tablet split shows the artifacts panel beside the transcript", async () => {
+	fixture.reset();
+	await open("/sessions/demo");
+	await page.waitFor("document.querySelector('textarea')", "session composer");
+	await toggleArtifacts();
+	await eventually(async () => (await panelProbe()).asideVisible, "tablet aside panel");
+	const probe = await panelProbe();
+	assert.ok(
+		probe.listHasPlan && probe.listHasPage && probe.listHasShots,
+		`list rows: ${JSON.stringify(probe)}`,
+	);
+	// the split keeps one document: no horizontal overflow at all
+	const overflow = await page.evaluate(`({
+		doc: document.documentElement.scrollWidth,
+		vp: window.innerWidth,
+	})`);
+	assert.ok(overflow.doc <= overflow.vp, `horizontal overflow: ${JSON.stringify(overflow)}`);
+	await page.screenshot(artifacts, "01-tablet-split");
+});
+
+test("tablet viewer opens the html artifact in a sandboxed iframe", async () => {
+	await page.tapText("Fixture page", "button", false);
+	await page.waitFor(
+		"document.querySelector('iframe[title=\"Fixture page\"]') && document.querySelector('iframe[title=\"Fixture page\"]').getAttribute('sandbox') === 'allow-scripts'",
+		"sandboxed artifact iframe",
+	);
+	const src = await page.evaluate("document.querySelector('iframe[title=\"Fixture page\"]').src");
+	assert.ok(src.includes("/artifacts/6/file/fixture-page.html"), `iframe src ${src}`);
+	await page.screenshot(artifacts, "02-tablet-html-viewer");
+	await panelBack();
+	await eventually(async () => (await panelProbe()).listHasPage, "back to the artifact list");
+});
+
+test("tablet slideshow steps through a multi-image artifact", async () => {
+	await page.tapText("Fixture shots", "button", false);
+	await page.waitFor(
+		"document.body.innerText.includes('1 / 2') && document.querySelector('img[alt=\"Fixture shots\"]')",
+		"slideshow first slide",
+	);
+	await page.tap('button[aria-label="Next screenshot"]');
+	await page.waitFor(
+		"document.querySelector('img[alt=\"Fixture shots\"]').src.includes('img-1-bbbb.png') && document.body.innerText.includes('2 / 2')",
+		"slideshow second slide",
+	);
+	await page.screenshot(artifacts, "03-tablet-slideshow");
+	await page.tap('button[aria-label="Previous screenshot"]');
+	await eventually(
+		() =>
+			page.evaluate(
+				"document.querySelector('img[alt=\"Fixture shots\"]').src.includes('img-0-aaaa.png')",
+			),
+		"back on the first slide",
+	);
+	await panelBack();
+});
+
+test("phone viewport opens the artifacts sheet instead of the split", async () => {
+	await setViewport(393, 873, true);
+	await open("/sessions/demo");
+	await page.waitFor("document.querySelector('textarea')", "session composer");
+	// earlier tablets left the pref open, so the sheet is already up:
+	// prove the remembered-open path, close it, then reopen by tap.
+	await eventually(async () => (await panelProbe()).sheetVisible, "sheet restored from the pref");
+	const probe = await panelProbe();
+	assert.ok(!probe.asideVisible, "no aside below md");
+	assert.ok(probe.listHasPlan, "list renders in the sheet");
+	await page.screenshot(artifacts, "04-phone-sheet");
+	await page.tap('button[aria-label="Close artifacts"]');
+	await eventually(async () => !(await panelProbe()).sheetVisible, "sheet closed");
+	await toggleArtifacts();
+	await eventually(async () => (await panelProbe()).sheetVisible, "sheet reopens by tap");
+	await setViewport(1280, 800, false);
+});

@@ -282,6 +282,47 @@ export async function startFixture() {
 				});
 				return;
 			}
+			if (path === "/api/sessions/demo/artifacts" && req.method === "GET") {
+				json(res, 200, {
+					artifacts: [
+						{
+							seq: 3,
+							kind: "markdown",
+							title: "Fixture plan",
+							content: "# Fixture plan\n\nBody text.",
+						},
+						{ seq: 6, kind: "html", title: "Fixture page", refs: ["fixture-page.html"] },
+						{
+							seq: 9,
+							kind: "images",
+							title: "Fixture shots",
+							refs: ["img-0-aaaa.png", "img-1-bbbb.png"],
+						},
+					],
+				});
+				return;
+			}
+			const artifactFile = path.match(
+				/^\/api\/sessions\/([^/]+)\/artifacts\/([0-9]+)\/file\/([^/]+)$/,
+			);
+			if (artifactFile && req.method === "GET") {
+				const ref = decodeURIComponent(artifactFile[3]);
+				if (ref === "fixture-page.html") {
+					res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+					res.end("<!doctype html><html><body><h1>Fixture page ok</h1></body></html>");
+				} else if (ref.endsWith(".png")) {
+					const png = Buffer.from(
+						"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+						"base64",
+					);
+					res.writeHead(200, { "Content-Type": "image/png", "Content-Length": png.length });
+					res.end(png);
+				} else {
+					res.writeHead(404);
+					res.end("not found");
+				}
+				return;
+			}
 			const rewindMatch = path.match(/^\/api\/sessions\/([^/]+)\/rewind$/);
 			if (rewindMatch && req.method === "POST") {
 				const body = await readBody(req);

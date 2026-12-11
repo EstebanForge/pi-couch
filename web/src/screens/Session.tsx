@@ -17,6 +17,7 @@ import {
 	type TranscriptStatus,
 } from "../api";
 import { isAskTool, stepsAskClass } from "../askTools";
+import { ArtifactPanel } from "../components/ArtifactPanel";
 import { Composer } from "../components/Composer";
 import { DialogActions } from "../components/DialogActions";
 import {
@@ -29,6 +30,7 @@ import {
 	FaEllipsis,
 	FaGaugeHigh,
 	FaHourglassHalf,
+	FaImages,
 	FaPencilAlt,
 	FaXmark,
 } from "../components/fa";
@@ -759,7 +761,16 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 	useSheetBack(confirmClose, () => setConfirmClose(false));
 	useSheetBack(renameOpen, () => setRenameOpen(false));
 	const [lightbox, setLightbox] = useState<string | null>(null);
+	// Per-device: the panel remembers open/closed like Antigravity does.
+	const [artifactsOpen, setArtifactsOpen] = useState(
+		() => readPref(prefKey("artifactsPanel")) === "open",
+	);
+	const toggleArtifacts = (open: boolean) => {
+		setArtifactsOpen(open);
+		writePref(prefKey("artifactsPanel"), open ? "open" : null);
+	};
 	useSheetBack(!!lightbox, () => setLightbox(null));
+	useSheetBack(artifactsOpen, () => setArtifactsOpen(false));
 	const [notice, setNotice] = useState("");
 	const [unreadCount, setUnreadCount] = useState(0);
 	const [atBottom, setAtBottom] = useState(true);
@@ -1200,221 +1211,255 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 	};
 
 	// Fixed root: out of document flow, so focus scroll and flicks can
-	// never drag the header under the status bar.
+	// never drag the header under the status bar. md:flex-row splits the
+	// screen when the artifacts panel is open (design doc D9).
 	return (
 		<div
-			className="fixed inset-x-0 bottom-0 flex flex-col bg-base-100"
+			className={`fixed inset-x-0 bottom-0 flex flex-col bg-base-100 ${artifactsOpen ? "md:flex-row" : ""}`}
 			style={{
 				top: "var(--safe-top, 0px)",
 				paddingBottom: "var(--safe-bottom, 0px)",
 			}}
 		>
-			<header className="header-glass flex h-12 shrink-0 items-center gap-1.5 border-b border-base-content/8 px-1.5 shadow-surface-sm">
-				<button
-					type="button"
-					onClick={() => history.back()}
-					aria-label="Back"
-					className="press-scale flex size-11 items-center justify-center rounded-xl text-muted active:text-base-content"
-				>
-					<FaChevronLeft size={20} />
-				</button>
-				<div className="flex min-w-0 items-center gap-2">
-					{isWaiting(state.status) ? (
-						<Spinner
-							size={14}
-							className={state.status === "blocked" ? "text-error" : "text-primary"}
-						/>
-					) : (
-						<span
-							className={`size-2.5 shrink-0 rounded-full transition-all duration-300 ${dot}`}
-							title={state.status || "idle"}
-						/>
-					)}
+			{/* Left column: everything the phone screen shows. At md+ with
+			    the artifacts panel open it shares the row with the panel. */}
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+				<header className="header-glass flex h-12 shrink-0 items-center gap-1.5 border-b border-base-content/8 px-1.5 shadow-surface-sm">
 					<button
 						type="button"
-						onClick={() => {
-							setRenameVal(title === "Session" ? "" : title);
-							setRenameOpen(true);
-						}}
-						className="flex min-w-0 items-center gap-1.5 text-left text-[15.5px] font-semibold tracking-tight text-base-content active:opacity-60"
+						onClick={() => history.back()}
+						aria-label="Back"
+						className="press-scale flex size-11 items-center justify-center rounded-xl text-muted active:text-base-content"
 					>
-						<span className="min-w-0 truncate">{title}</span>
-						<FaPencilAlt size={13} className="shrink-0 text-base-content/40" />
+						<FaChevronLeft size={20} />
 					</button>
-					{(state.dialog || state.awaiting) && (
-						<span
-							className="shrink-0 rounded-full border border-accent/60 bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent shadow-[0_0_6px_rgba(55,181,180,0.3)]"
-							title="pi waits on a dialog - open the Terminal"
+					<div className="flex min-w-0 items-center gap-2">
+						{isWaiting(state.status) ? (
+							<Spinner
+								size={14}
+								className={state.status === "blocked" ? "text-error" : "text-primary"}
+							/>
+						) : (
+							<span
+								className={`size-2.5 shrink-0 rounded-full transition-all duration-300 ${dot}`}
+								title={state.status || "idle"}
+							/>
+						)}
+						<button
+							type="button"
+							onClick={() => {
+								setRenameVal(title === "Session" ? "" : title);
+								setRenameOpen(true);
+							}}
+							className="flex min-w-0 items-center gap-1.5 text-left text-[15.5px] font-semibold tracking-tight text-base-content active:opacity-60"
 						>
-							{state.dialog ? state.dialog.title || state.dialog.kind : "input"}
-						</span>
-					)}
-				</div>
-				<button
-					type="button"
-					aria-label="Provider Quotas"
-					onClick={() => navigate("/quotas", { dir: "fwd" })}
-					className="press-scale ml-auto grid h-11 w-11 place-items-center rounded-xl text-muted active:text-base-content"
-				>
-					<FaGaugeHigh size={20} />
-				</button>
-			</header>
-			{/* tool strip */}
-			<div
-				className="flex gap-1.5 overflow-x-auto border-b border-base-content/6 bg-base-200/50 px-2.5 py-1.5 backdrop-blur-sm"
-				style={{ scrollbarWidth: "none" }}
-			>
-				{TOOLS.filter((t) => t.placement === "strip").map((t) => (
-					<button
-						key={t.id}
-						type="button"
-						disabled={t.disabled}
-						className={`press-scale min-h-[36px] shrink-0 rounded-xl px-3.5 text-[13px] font-medium transition-all ${
-							t.disabled ? "text-muted/40" : "text-base-content active:bg-base-300"
-						} ${t.id === "search" && query !== null ? "bg-base-300 text-accent font-semibold" : "bg-base-300/40"}`}
-						onClick={() => {
-							if (t.id === "search") setQuery(query === null ? "" : null);
-							else if (t.href) navigate(t.href(sessionKey), { dir: "side" });
-						}}
-					>
-						{t.label}
-					</button>
-				))}
-				<button
-					type="button"
-					className="press-scale ml-auto min-h-[36px] shrink-0 rounded-xl bg-base-300/40 px-3 text-[13px] text-base-content active:bg-base-300"
-					onClick={() => setOverflow(true)}
-				>
-					<FaEllipsis size={18} />
-				</button>
-			</div>
-			{query !== null && (
-				<div className="border-b border-base-content/8 bg-base-200/40 px-3 py-1.5 backdrop-blur-sm">
-					<input
-						value={query}
-						onChange={(e) => setQuery(e.target.value)}
-						placeholder="Filter the transcript…"
-						className="w-full rounded-xl border border-base-content/10 bg-base-200 px-3.5 py-2 text-[15px] outline-none transition-all focus:border-primary/60 focus:shadow-[0_0_0_2px_rgba(64,157,212,0.18)]"
-					/>
-				</div>
-			)}
-			{state.todos.length > 0 && <TodosCard todos={state.todos} />}
-			{conn === "offline" && (
-				<div className="bg-error/20 px-3 py-1 text-center text-[12px] text-error">
-					Reconnecting…
-				</div>
-			)}
-			{notice && <div className="bg-warning/20 px-3 py-1 text-center text-[12px]">{notice}</div>}
-
-			<div
-				ref={scroller}
-				className="relative min-h-0 flex-1"
-				style={{ overscrollBehavior: "contain" }}
-				onPointerDown={(e) => {
-					dragStart.current = e.pointerType === "touch" ? { y: e.clientY } : null;
-				}}
-				onPointerUp={(e) => {
-					const start = dragStart.current;
-					dragStart.current = null;
-					if (!start) return;
-					// A tap, or a 32px+ downward drag, dismisses the keyboard.
-					if (e.clientY - start.y >= 32 || Math.abs(e.clientY - start.y) < 8) {
-						taBlur.current?.blur();
-					}
-				}}
-			>
-				{tailLoaded && (
-					<Virtuoso
-						ref={virtuoso}
-						data={blocks}
-						computeItemKey={(_, b) => itemKey(b)}
-						firstItemIndex={firstItemIndex}
-						startReached={loadOlder}
-						followOutput={(isAtBottom) => (pinned.current && isAtBottom ? "auto" : false)}
-						atBottomThreshold={90}
-						atBottomStateChange={(bottom) => {
-							pinned.current = bottom;
-							setAtBottom(bottom);
-							if (bottom) {
-								setUnreadCount(0);
-								anchorSeq.current = null;
-							}
-						}}
-						initialTopMostItemIndex={Math.max(0, blocks.length - 1)}
-						className="h-full"
-						itemContent={renderItem}
-						components={listHeader}
-					/>
-				)}
-				{blocks.length === 0 && (
-					<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-[13px] text-muted">
-						{state.status === "" ? <Spinner size={22} /> : <span>Nothing here yet.</span>}
-					</div>
-				)}
-				{!atBottom && (
-					<button
-						type="button"
-						onClick={() => {
-							pinned.current = true;
-							virtuoso.current?.scrollToIndex({
-								index: blocks.length - 1,
-								align: "end",
-								behavior: "smooth",
-							});
-							setUnreadCount(0);
-						}}
-						className="press-scale absolute bottom-3 right-4 z-20 flex items-center gap-1.5 rounded-full border border-base-content/10 bg-base-200/95 px-3.5 py-2 text-[12px] font-medium text-base-content shadow-surface-lg backdrop-blur-md active:bg-base-300"
-					>
-						<FaArrowDown size={12} className="text-primary" />
-						<span>Latest</span>
-						{unreadCount > 0 && (
-							<span className="ml-1 rounded-full bg-primary px-1.5 py-0.2 text-[10px] font-bold text-primary-content">
-								{unreadCount}
+							<span className="min-w-0 truncate">{title}</span>
+							<FaPencilAlt size={13} className="shrink-0 text-base-content/40" />
+						</button>
+						{(state.dialog || state.awaiting) && (
+							<span
+								className="shrink-0 rounded-full border border-accent/60 bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent shadow-[0_0_6px_rgba(55,181,180,0.3)]"
+								title="pi waits on a dialog - open the Terminal"
+							>
+								{state.dialog ? state.dialog.title || state.dialog.kind : "input"}
 							</span>
 						)}
+					</div>
+					<button
+						type="button"
+						aria-label="Provider Quotas"
+						onClick={() => navigate("/quotas", { dir: "fwd" })}
+						className="press-scale ml-auto grid h-11 w-11 place-items-center rounded-xl text-muted active:text-base-content"
+					>
+						<FaGaugeHigh size={20} />
 					</button>
+				</header>
+				{/* tool strip */}
+				<div
+					className="flex gap-1.5 overflow-x-auto border-b border-base-content/6 bg-base-200/50 px-2.5 py-1.5 backdrop-blur-sm"
+					style={{ scrollbarWidth: "none" }}
+				>
+					{TOOLS.filter((t) => t.placement === "strip").map((t) => (
+						<button
+							key={t.id}
+							type="button"
+							disabled={t.disabled}
+							className={`press-scale min-h-[36px] shrink-0 rounded-xl px-3.5 text-[13px] font-medium transition-all ${
+								t.disabled ? "text-muted/40" : "text-base-content active:bg-base-300"
+							} ${t.id === "search" && query !== null ? "bg-base-300 text-accent font-semibold" : "bg-base-300/40"}`}
+							onClick={() => {
+								if (t.id === "search") setQuery(query === null ? "" : null);
+								else if (t.href) navigate(t.href(sessionKey), { dir: "side" });
+							}}
+						>
+							{t.label}
+						</button>
+					))}
+					<button
+						type="button"
+						aria-label="Artifacts"
+						onClick={() => toggleArtifacts(!artifactsOpen)}
+						className={`press-scale ml-auto grid min-h-[36px] w-11 shrink-0 place-items-center rounded-xl transition-all ${
+							artifactsOpen
+								? "bg-base-300 text-accent"
+								: "bg-base-300/40 text-base-content active:bg-base-300"
+						}`}
+					>
+						<FaImages size={17} />
+					</button>
+					<button
+						type="button"
+						className="press-scale min-h-[36px] shrink-0 rounded-xl bg-base-300/40 px-3 text-[13px] text-base-content active:bg-base-300"
+						onClick={() => setOverflow(true)}
+					>
+						<FaEllipsis size={18} />
+					</button>
+				</div>
+				{query !== null && (
+					<div className="border-b border-base-content/8 bg-base-200/40 px-3 py-1.5 backdrop-blur-sm">
+						<input
+							value={query}
+							onChange={(e) => setQuery(e.target.value)}
+							placeholder="Filter the transcript…"
+							className="w-full rounded-xl border border-base-content/10 bg-base-200 px-3.5 py-2 text-[15px] outline-none transition-all focus:border-primary/60 focus:shadow-[0_0_0_2px_rgba(64,157,212,0.18)]"
+						/>
+					</div>
 				)}
-			</div>
+				{state.todos.length > 0 && <TodosCard todos={state.todos} />}
+				{conn === "offline" && (
+					<div className="bg-error/20 px-3 py-1 text-center text-[12px] text-error">
+						Reconnecting…
+					</div>
+				)}
+				{notice && <div className="bg-warning/20 px-3 py-1 text-center text-[12px]">{notice}</div>}
 
-			{state.queue.length > 0 && <QueueCard queue={state.queue} />}
-
-			{undriven && (
-				<div className="flex items-center gap-2 border-t border-base-300 bg-warning/10 px-3 py-1.5 text-[12px] text-warning">
-					{resuming ? (
-						<>
-							<Spinner className="size-3.5" />
-							<span className="min-w-0 flex-1">Resuming the session…</span>
-						</>
-					) : (
-						<>
-							<span className="min-w-0 flex-1">Session ended. Sending resumes it.</span>
-							<button
-								type="button"
-								onClick={() => void startResume("")}
-								className="shrink-0 rounded-lg border border-warning/40 px-2.5 py-1 text-[12px] active:opacity-60"
-							>
-								Resume
-							</button>
-						</>
+				<div
+					ref={scroller}
+					className="relative min-h-0 flex-1"
+					style={{ overscrollBehavior: "contain" }}
+					onPointerDown={(e) => {
+						dragStart.current = e.pointerType === "touch" ? { y: e.clientY } : null;
+					}}
+					onPointerUp={(e) => {
+						const start = dragStart.current;
+						dragStart.current = null;
+						if (!start) return;
+						// A tap, or a 32px+ downward drag, dismisses the keyboard.
+						if (e.clientY - start.y >= 32 || Math.abs(e.clientY - start.y) < 8) {
+							taBlur.current?.blur();
+						}
+					}}
+				>
+					{tailLoaded && (
+						<Virtuoso
+							ref={virtuoso}
+							data={blocks}
+							computeItemKey={(_, b) => itemKey(b)}
+							firstItemIndex={firstItemIndex}
+							startReached={loadOlder}
+							followOutput={(isAtBottom) => (pinned.current && isAtBottom ? "auto" : false)}
+							atBottomThreshold={90}
+							atBottomStateChange={(bottom) => {
+								pinned.current = bottom;
+								setAtBottom(bottom);
+								if (bottom) {
+									setUnreadCount(0);
+									anchorSeq.current = null;
+								}
+							}}
+							initialTopMostItemIndex={Math.max(0, blocks.length - 1)}
+							className="h-full"
+							itemContent={renderItem}
+							components={listHeader}
+						/>
+					)}
+					{blocks.length === 0 && (
+						<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-[13px] text-muted">
+							{state.status === "" ? <Spinner size={22} /> : <span>Nothing here yet.</span>}
+						</div>
+					)}
+					{!atBottom && (
+						<button
+							type="button"
+							onClick={() => {
+								pinned.current = true;
+								virtuoso.current?.scrollToIndex({
+									index: blocks.length - 1,
+									align: "end",
+									behavior: "smooth",
+								});
+								setUnreadCount(0);
+							}}
+							className="press-scale absolute bottom-3 right-4 z-20 flex items-center gap-1.5 rounded-full border border-base-content/10 bg-base-200/95 px-3.5 py-2 text-[12px] font-medium text-base-content shadow-surface-lg backdrop-blur-md active:bg-base-300"
+						>
+							<FaArrowDown size={12} className="text-primary" />
+							<span>Latest</span>
+							{unreadCount > 0 && (
+								<span className="ml-1 rounded-full bg-primary px-1.5 py-0.2 text-[10px] font-bold text-primary-content">
+									{unreadCount}
+								</span>
+							)}
+						</button>
 					)}
 				</div>
-			)}
 
-			<Composer
-				sessionKey={sessionKey}
-				status={state.status}
-				model={state.model}
-				thinking={state.thinking}
-				ctxTokens={state.ctx}
-				memory={state.memory}
-				cwd={state.header?.cwd ?? ""}
-				addPending={addPendingCb}
-				markPending={markPendingCb}
-				removePending={removePendingCb}
-				resume={undriven ? startResume : undefined}
-				disabled={resuming}
-				prefill={prefill}
-			/>
+				{state.queue.length > 0 && <QueueCard queue={state.queue} />}
+
+				{undriven && (
+					<div className="flex items-center gap-2 border-t border-base-300 bg-warning/10 px-3 py-1.5 text-[12px] text-warning">
+						{resuming ? (
+							<>
+								<Spinner className="size-3.5" />
+								<span className="min-w-0 flex-1">Resuming the session…</span>
+							</>
+						) : (
+							<>
+								<span className="min-w-0 flex-1">Session ended. Sending resumes it.</span>
+								<button
+									type="button"
+									onClick={() => void startResume("")}
+									className="shrink-0 rounded-lg border border-warning/40 px-2.5 py-1 text-[12px] active:opacity-60"
+								>
+									Resume
+								</button>
+							</>
+						)}
+					</div>
+				)}
+
+				<Composer
+					sessionKey={sessionKey}
+					status={state.status}
+					model={state.model}
+					thinking={state.thinking}
+					ctxTokens={state.ctx}
+					memory={state.memory}
+					cwd={state.header?.cwd ?? ""}
+					addPending={addPendingCb}
+					markPending={markPendingCb}
+					removePending={removePendingCb}
+					resume={undriven ? startResume : undefined}
+					disabled={resuming}
+					prefill={prefill}
+				/>
+			</div>
+
+			{/* Tablet: the artifacts panel takes the right 45% beside the
+			    transcript. Phone: a full-height sheet above it. One shared
+			    component, CSS picks the surface. */}
+			{artifactsOpen && (
+				<aside
+					aria-label="Artifacts"
+					className="hidden w-[45%] min-w-0 shrink-0 border-l border-base-content/8 md:flex md:flex-col"
+				>
+					<ArtifactPanel sessionKey={sessionKey} onClose={() => toggleArtifacts(false)} />
+				</aside>
+			)}
+			{artifactsOpen && (
+				<div className="fixed inset-0 z-40 flex flex-col bg-base-100 md:hidden">
+					<ArtifactPanel sessionKey={sessionKey} onClose={() => toggleArtifacts(false)} />
+				</div>
+			)}
 
 			{/* The answering sheet: slides over the composer bottom-to-top
 			    while pi waits. It stays down until the pane parse has the

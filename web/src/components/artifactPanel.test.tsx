@@ -1,0 +1,99 @@
+import { renderToString } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { Artifact } from "../api";
+import { ArtifactPanel, ArtifactViewer, slideNext, slidePrev } from "./ArtifactPanel";
+
+const flat = (html: string) => html.replace(/<!--.*?-->/g, "");
+
+describe("slideshow helpers", () => {
+	it("wrap around both ends", () => {
+		expect(slideNext(0, 3)).toBe(1);
+		expect(slideNext(2, 3)).toBe(0);
+		expect(slidePrev(0, 3)).toBe(2);
+		expect(slidePrev(2, 3)).toBe(1);
+	});
+	it("single image stays put", () => {
+		expect(slideNext(0, 1)).toBe(0);
+		expect(slidePrev(0, 1)).toBe(0);
+	});
+	it("no refs clamps to zero instead of NaN", () => {
+		expect(slideNext(0, 0)).toBe(0);
+		expect(slidePrev(0, 0)).toBe(0);
+	});
+});
+
+describe("ArtifactViewer", () => {
+	const key = "s1";
+
+	it("markdown renders the body through the markdown renderer", () => {
+		const art: Artifact = {
+			seq: 3,
+			kind: "markdown",
+			title: "Plan",
+			content: "# Plan\n\nStep one.",
+		};
+		const html = flat(
+			renderToString(<ArtifactViewer sessionKey={key} art={art} slide={0} onSlide={() => {}} />),
+		);
+		expect(html).toContain("Plan");
+		expect(html).toContain("Step one.");
+		expect(html).not.toContain("<iframe");
+	});
+
+	it("html rides a sandboxed iframe pointed at the jailed file url", () => {
+		const art: Artifact = {
+			seq: 6,
+			kind: "html",
+			title: "Dashboard",
+			refs: ["dashboard-ab12.html"],
+		};
+		const html = flat(
+			renderToString(<ArtifactViewer sessionKey={key} art={art} slide={0} onSlide={() => {}} />),
+		);
+		expect(html).toContain("<iframe");
+		expect(html).toContain('sandbox="allow-scripts"');
+		expect(html).toContain("/api/sessions/s1/artifacts/6/file/dashboard-ab12.html");
+	});
+
+	it("html with no stored file shows the gone placeholder, never a bare iframe", () => {
+		const art: Artifact = { seq: 6, kind: "html", title: "Dashboard" };
+		const html = flat(
+			renderToString(<ArtifactViewer sessionKey={key} art={art} slide={0} onSlide={() => {}} />),
+		);
+		expect(html).not.toContain("<iframe");
+		expect(html).toContain("gone");
+	});
+
+	it("images render the current slide with the counter", () => {
+		const art: Artifact = {
+			seq: 9,
+			kind: "images",
+			title: "Shots",
+			refs: ["img-0-aaaa.png", "img-1-bbbb.png", "img-2-cccc.png"],
+		};
+		const html = flat(
+			renderToString(<ArtifactViewer sessionKey={key} art={art} slide={1} onSlide={() => {}} />),
+		);
+		expect(html).toContain("/api/sessions/s1/artifacts/9/file/img-1-bbbb.png");
+		expect(html).toContain("2 / 3");
+		expect(html).toContain("Previous screenshot");
+		expect(html).toContain("Next screenshot");
+	});
+
+	it("a single image hides the slideshow bar", () => {
+		const art: Artifact = { seq: 9, kind: "images", title: "Shot", refs: ["img-0-aaaa.png"] };
+		const html = flat(
+			renderToString(<ArtifactViewer sessionKey={key} art={art} slide={0} onSlide={() => {}} />),
+		);
+		expect(html).toContain("img-0-aaaa.png");
+		expect(html).not.toContain("Previous screenshot");
+	});
+});
+
+describe("ArtifactPanel shell", () => {
+	it("renders the header with a close affordance while loading", () => {
+		const html = flat(renderToString(<ArtifactPanel sessionKey="s1" onClose={() => {}} />));
+		expect(html).toContain("Artifacts");
+		expect(html).toContain("Close artifacts");
+	});
+});

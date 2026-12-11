@@ -159,6 +159,28 @@ export type SessionPreview = {
 	lines: PreviewLine[];
 };
 
+// One agent-declared artifact (design doc D1-D5): the transcript
+// carries the declaration, bytes live in the server's artifacts dir.
+export type Artifact = {
+	seq: number;
+	kind: "markdown" | "html" | "images";
+	title: string;
+	time?: number;
+	content?: string;
+	refs?: string[];
+};
+
+export type ArtifactsResponse = { artifacts: Artifact[] };
+
+export async function getArtifacts(key: string): Promise<ArtifactsResponse> {
+	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/artifacts`);
+	if (!res.ok) throw new Error(`artifacts ${res.status}`);
+	return (await res.json()) as ArtifactsResponse;
+}
+
+export const artifactFileUrl = (key: string, seq: number, ref: string) =>
+	`/api/sessions/${encodeURIComponent(key)}/artifacts/${seq}/file/${encodeURIComponent(ref)}`;
+
 export async function getSessionPreview(key: string): Promise<SessionPreview> {
 	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/preview`);
 	if (!res.ok) throw new Error(`preview ${res.status}`);
