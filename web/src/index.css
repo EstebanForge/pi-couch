@@ -64,10 +64,10 @@
 	--color-error: #f94967;
 }
 
-/* Safe-area source of truth on the web: env() fills the vars wherever
-   the viewport is honest (iOS, iPadOS, desktop, Android browser). The
-   APK shell still wins on Android via its root-element inline style,
-   because Chromium WebView keeps env() at 0 edge-to-edge. */
+/* Safe-area source of truth on the web: env() fills the vars where the
+   viewport is honest (iOS, iPadOS, desktop). The APK shell still wins
+   on Android via its root-element inline style, because Chromium
+   WebView keeps env() at 0 edge-to-edge. */
 :root {
 	--safe-top: env(safe-area-inset-top, 0px);
 	--safe-bottom: env(safe-area-inset-bottom, 0px);

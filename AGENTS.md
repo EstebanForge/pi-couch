@@ -87,7 +87,7 @@ Boundaries:
 - Ephemeral sessions (`--no-session`) are invisible by design.
 - pi's dialog paints are the parse contract: the editor overlay pads Spacer blanks around the title and rides the scroll indicator on the viewport's own border, so parser fixtures must be derived from a live pi paint, not memory. A 409 "dialog off screen" on every retry with the dialog visibly up means a pane-parse vs bridge-title drift - the refusal log now carries `parsed_title`/`expect_title` to say which.
 - No backward-compat layers or fallback paths; remove obsolete code instead (project rule, ADR consequences included).
-- iOS PWA: `apple-mobile-web-app-status-bar-style` must stay `black`. The SPA lifts fixed headers only from `--safe-top`, which the Android APK shell injects; the web app never sets it, so `black-translucent` slides the navbar under the floating iPad status bar (2026-12-11).
+- iOS PWA: `apple-mobile-web-app-status-bar-style` must stay `black`: `black-translucent` slides the navbar under the floating iPad status bar, and `black` starts the viewport below the bar with no inset trust (2026-12-11). Safe areas: `--safe-top`/`--safe-bottom` resolve from env() in `:root` on the web; the Android APK shell overrides them inline (Chromium WebView keeps env() at 0 edge-to-edge). Fixed screen roots lift by the vars; fixed overlays lift by `pb-safe-all`; nothing inside a lifted root adds its own inset.
 
 ## Versions
 

@@ -568,7 +568,7 @@ export const Composer = memo(function Composer(props: {
 			)}
 
 			{/* composer card */}
-			<div className="px-2 pt-1 pb-safe">
+			<div className="px-2 pt-1">
 				<div className="rounded-3xl border border-base-content/10 bg-base-200/90 p-2 shadow-top-surface backdrop-blur-md">
 					<textarea
 						ref={ta}
