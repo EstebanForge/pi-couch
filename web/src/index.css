@@ -64,6 +64,15 @@
 	--color-error: #f94967;
 }
 
+/* Safe-area source of truth on the web: env() fills the vars wherever
+   the viewport is honest (iOS, iPadOS, desktop, Android browser). The
+   APK shell still wins on Android via its root-element inline style,
+   because Chromium WebView keeps env() at 0 edge-to-edge. */
+:root {
+	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 @layer base {
 	html {
 		background: var(--color-base-300);
@@ -84,12 +93,10 @@
 	}
 }
 
-/* Fixed overlays (sheets, toasts) escape the body safe-area inset, and
-   env() reads 0 inside the Android WebView, so the Konsta safe classes
-   alone never lift anything there. Combine both sources: the shell
-   injects --safe-bottom in the APK, desktop browsers fill env(). */
+/* Fixed overlays (sheets, toasts) escape the body safe-area inset, so
+   they lift by the same var themselves. */
 .pb-safe-all {
-	padding-bottom: calc(var(--safe-bottom, 0px) + env(safe-area-inset-bottom, 0px));
+	padding-bottom: var(--safe-bottom, 0px);
 }
 
 /* Konsta bakes min-h-screen into .k-app; combined with the body safe-area
