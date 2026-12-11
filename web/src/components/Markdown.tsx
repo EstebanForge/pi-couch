@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { FaCaretDown, FaCaretRight, FaCheck, FaCopy } from "./fa";
+import { Spinner } from "./Spinner";
 
 /** Assistant text renders as markdown (GFM). Raw HTML never renders:
  * there is no rehype-raw, so tags arrive as escaped plain text. User
@@ -200,6 +201,9 @@ const COMPONENTS = {
 		if (!code) {
 			return <pre>{props.children}</pre>;
 		}
+		if (lang === "mermaid") {
+			return <MermaidDiagram code={code} />;
+		}
 		return <CodeFold text={code} lang={lang} />;
 	},
 	code: InlineCode,
@@ -217,3 +221,61 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 		</div>
 	);
 });
+
+// Mermaid fences render as diagrams, not as folded code. The library
+// rides its own lazy chunk: a session without diagrams never downloads
+// it. securityLevel "strict" keeps model-authored labels inert, and a
+// render failure falls back to the plain fence.
+let mermaidPromise: Promise<typeof import("mermaid")> | null = null;
+const loadMermaid = () => {
+	mermaidPromise ??= import("mermaid").then((m) => {
+		m.default.initialize({ startOnLoad: false, securityLevel: "strict", theme: "dark" });
+		return m;
+	});
+	return mermaidPromise;
+};
+
+let mermaidSeq = 0;
+
+export function MermaidDiagram({ code }: { code: string }) {
+	const [svg, setSvg] = useState("");
+	const [failed, setFailed] = useState(false);
+	useEffect(() => {
+		let alive = true;
+		setSvg("");
+		setFailed(false);
+		loadMermaid()
+			.then((m) => m.default.render(`md-mermaid-${++mermaidSeq}`, code))
+			.then(({ svg: out }) => {
+				if (alive) setSvg(out);
+			})
+			.catch(() => {
+				if (alive) setFailed(true);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [code]);
+	if (failed) {
+		return (
+			<pre className="overflow-x-auto rounded-lg border border-base-content/10 bg-base-200/60 p-2.5 text-[12px] leading-relaxed">
+				<code>{code}</code>
+			</pre>
+		);
+	}
+	if (!svg) {
+		return (
+			<div className="mermaid-placeholder flex items-center gap-2 px-1 py-2 text-[12px] text-muted">
+				<Spinner size={12} />
+				Diagram…
+			</div>
+		);
+	}
+	return (
+		<div
+			className="mermaid overflow-x-auto py-1"
+			// biome-ignore lint/security/noDangerouslySetInnerHtml: mermaid securityLevel strict sanitizes the svg it emits
+			dangerouslySetInnerHTML={{ __html: svg }}
+		/>
+	);
+}

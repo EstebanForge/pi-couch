@@ -49,7 +49,26 @@ async function panelProbe() {
 	})()`);
 }
 const toggleArtifacts = () => page.tap('button[aria-label="Artifacts"]');
+// The panel open/closed pref survives every test: never blind-toggle,
+// read the state first.
+async function ensurePanelOpen() {
+	const p = await panelProbe();
+	if (!p.panelVisible) {
+		await toggleArtifacts();
+		await eventually(async () => (await panelProbe()).panelVisible, "panel open");
+	}
+}
 const panelBack = () => page.tap('button[aria-label="Back to artifacts"]');
+// Transcript rows re-render on the live Elapsed tick, so a tap can
+// land between measure and click; retry until the target surface shows.
+async function tapUntil(selector, check, label, tries = 4) {
+	for (let i = 0; i < tries; i++) {
+		await page.tap(selector).catch(() => {});
+		await sleep(350);
+		if (await check()) return;
+	}
+	throw new Error(`timed out tapping ${label}`);
+}
 
 before(async () => {
 	fixture = await startFixture();
@@ -92,19 +111,33 @@ test("tablet split shows the artifacts panel beside the transcript", async () =>
 });
 
 test("tablet viewer opens the html artifact in a sandboxed iframe", async () => {
-	await page.tapText("Fixture page", "button", false);
+	fixture.reset();
+	await open("/sessions/demo");
+	await page.waitFor("document.querySelector('textarea')", "session composer");
+	await tapUntil(
+		'button[aria-label="Open Fixture page in the artifacts panel"]',
+		() =>
+			page.evaluate(
+				"document.querySelector('iframe[title=\"Fixture page\"]') && document.querySelector('iframe[title=\"Fixture page\"]').getAttribute('sandbox') === 'allow-scripts'",
+			),
+		"the fixture page chip",
+	);
 	await page.waitFor(
 		"document.querySelector('iframe[title=\"Fixture page\"]') && document.querySelector('iframe[title=\"Fixture page\"]').getAttribute('sandbox') === 'allow-scripts'",
 		"sandboxed artifact iframe",
 	);
 	const src = await page.evaluate("document.querySelector('iframe[title=\"Fixture page\"]').src");
-	assert.ok(src.includes("/artifacts/6/file/fixture-page.html"), `iframe src ${src}`);
+	assert.ok(src.includes("/artifacts/13/file/fixture-page.html"), `iframe src ${src}`);
 	await page.screenshot(artifacts, "02-tablet-html-viewer");
 	await panelBack();
 	await eventually(async () => (await panelProbe()).listHasPage, "back to the artifact list");
 });
 
 test("tablet slideshow steps through a multi-image artifact", async () => {
+	fixture.reset();
+	await open("/sessions/demo");
+	await page.waitFor("document.querySelector('textarea')", "session composer");
+	await ensurePanelOpen();
 	await page.tapText("Fixture shots", "button", false);
 	await page.waitFor(
 		"document.body.innerText.includes('1 / 2') && document.querySelector('img[alt^=\"Fixture shots\"]')",
@@ -143,4 +176,36 @@ test("phone viewport opens the artifacts sheet instead of the split", async () =
 	await toggleArtifacts();
 	await eventually(async () => (await panelProbe()).panelVisible, "sheet reopens by tap");
 	await setViewport(1280, 800, false);
+});
+
+test("chips open the panel focused and mermaid renders in the transcript", async () => {
+	fixture.reset();
+	await open("/sessions/demo");
+	await page.waitFor("document.querySelector('textarea')", "session composer");
+	// mermaid fence in the fixture transcript renders an svg, not code
+	await page.waitFor(
+		"document.querySelector('.md .mermaid svg, .md .mermaid-placeholder')",
+		"mermaid diagram in the transcript",
+	);
+	await eventually(
+		() => page.evaluate("!!document.querySelector('.md .mermaid svg')"),
+		"mermaid svg after the lazy chunk lands",
+	);
+	// the artifact chip rides its tool_call row
+	await page.tap('button[aria-label="Open Fixture page in the artifacts panel"]');
+	await eventually(async () => {
+		const p = await panelProbe();
+		return p.panelVisible && p.isSheet === false;
+	}, "panel opens from the chip");
+	await page.waitFor(
+		"document.querySelector('iframe[title=\"Fixture page\"]') && document.querySelector('iframe[title=\"Fixture page\"]').src.includes('/artifacts/13/')",
+		"chip focus landed on the html artifact viewer",
+	);
+	await page.screenshot(artifacts, "05-chip-focus");
+	await page.tap('button[aria-label="Close artifacts"]');
+	await eventually(async () => !(await panelProbe()).panelVisible, "panel closed");
+	// the strip button reopens as the split again
+	await toggleArtifacts();
+	await eventually(async () => (await panelProbe()).panelVisible, "panel reopens");
+	await page.tap('button[aria-label="Close artifacts"]');
 });

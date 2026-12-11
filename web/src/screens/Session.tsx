@@ -1,8 +1,10 @@
 import { Dialog, DialogButton } from "konsta/react";
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
+import type { Artifact } from "../api";
 import {
 	closeSession,
+	getArtifacts,
 	getItemText,
 	getTranscriptPage,
 	resumeSession,
@@ -16,6 +18,7 @@ import {
 	type TranscriptReset,
 	type TranscriptStatus,
 } from "../api";
+import { artifactsBySeq, carriesArtifact } from "../artifacts";
 import { isAskTool, stepsAskClass } from "../askTools";
 import { ArtifactPanel } from "../components/ArtifactPanel";
 import { Composer } from "../components/Composer";
@@ -218,11 +221,15 @@ function ToolStep({
 	sessionKey,
 	live = false,
 	zoom,
+	artifact,
+	onOpenArtifact,
 }: {
 	pair: ToolPair;
 	sessionKey: string;
 	live?: boolean;
 	zoom: (src: string) => void;
+	artifact: Artifact | null;
+	onOpenArtifact: (seq: number) => void;
 }) {
 	const [open, setOpen] = useState(false);
 	const first = pair.outs[0];
@@ -256,6 +263,20 @@ function ToolStep({
 					</span>
 				) : null}
 			</button>
+			{artifact && (
+				<button
+					type="button"
+					aria-label={`Open ${artifact.title} in the artifacts panel`}
+					onClick={() => onOpenArtifact(artifact.seq)}
+					className="press-scale mt-0.5 flex min-h-9 w-full items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 text-left text-[12px] text-accent"
+				>
+					<FaImages size={13} className="shrink-0" />
+					<span className="min-w-0 flex-1 truncate font-medium">{artifact.title}</span>
+					<span className="shrink-0 text-[10.5px] tracking-wide uppercase opacity-80">
+						open in panel
+					</span>
+				</button>
+			)}
 			{open && (
 				<div className="ml-3 border-l border-base-300 pl-2">
 					{live && pair.call && pair.outs.length === 0 && (
@@ -631,12 +652,16 @@ const Block = memo(function Block({
 	zoom,
 	rewindable,
 	onRewind,
+	artifacts,
+	onOpenArtifact,
 }: {
 	block: WorkBlock;
 	sessionKey: string;
 	zoom: (src: string) => void;
 	rewindable: (it: StreamItem) => boolean;
 	onRewind: (it: StreamItem) => void;
+	artifacts: Map<number, Artifact>;
+	onOpenArtifact: (seq: number) => void;
 }) {
 	const [override, setOverride] = useState<boolean | null>(null);
 	if (block.type === "pending") {
@@ -730,6 +755,8 @@ const Block = memo(function Block({
 							sessionKey={sessionKey}
 							live={live && p === trailing}
 							zoom={zoom}
+							artifact={p.call ? (artifacts.get(p.call.seq) ?? null) : null}
+							onOpenArtifact={onOpenArtifact}
 						/>
 					))}
 				</div>
@@ -766,12 +793,42 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 		() => readPref(prefKey("artifactsPanel")) === "open",
 	);
 	const tablet = useTablet();
-	const toggleArtifacts = (open: boolean) => {
+	// Derived artifacts: the map feeds transcript chips, the version
+	// bumps tell the panel to refetch. Focus carries the chip tap into
+	// the panel (a fresh object every tap, so repeats re-focus).
+	const artsRef = useRef<Map<number, Artifact>>(new Map());
+	const [artsVersion, setArtsVersion] = useState(0);
+	const [focus, setFocus] = useState<{ seq: number; n: number } | null>(null);
+	const loadArtifacts = useCallback(() => {
+		getArtifacts(sessionKey)
+			.then((res) => {
+				artsRef.current = artifactsBySeq(res.artifacts);
+				setArtsVersion((v) => v + 1);
+			})
+			.catch(() => {
+				// chips stay plain rows; the panel shows its own error state
+			});
+	}, [sessionKey]);
+	const toggleArtifacts = useCallback((open: boolean) => {
 		setArtifactsOpen(open);
 		writePref(prefKey("artifactsPanel"), open ? "open" : null);
-	};
+	}, []);
+	const openArtifact = useCallback(
+		(seq: number) => {
+			setFocus((f) => ({ seq, n: (f?.n ?? 0) + 1 }));
+			toggleArtifacts(true);
+		},
+		[toggleArtifacts],
+	);
+	// Chips and the panel need the derived list from the first paint.
+	useEffect(() => {
+		loadArtifacts();
+	}, [loadArtifacts]);
 	useSheetBack(!!lightbox, () => setLightbox(null));
-	useSheetBack(artifactsOpen && !tablet, () => toggleArtifacts(false));
+	useSheetBack(artifactsOpen && !tablet, () => {
+		toggleArtifacts(false);
+		setFocus(null);
+	});
 	const [notice, setNotice] = useState("");
 	const [unreadCount, setUnreadCount] = useState(0);
 	const [atBottom, setAtBottom] = useState(true);
@@ -821,6 +878,7 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 					const p = JSON.parse(data) as TranscriptAppend;
 					takeAnchor(p.items);
 					dispatch({ t: "append", p });
+					if (carriesArtifact(p.items)) loadArtifacts();
 					if (!pinned.current && anchorSeq.current === null && pendingAnchor.current === null) {
 						setUnreadCount((c) => c + 1);
 					}
@@ -1062,6 +1120,7 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 		}),
 		[undriven, resuming, state.status],
 	);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: artsVersion is the trigger; the map lives in a ref read at row render time
 	const renderItem = useCallback(
 		(_: number, b: WorkBlock) => (
 			<Block
@@ -1070,9 +1129,11 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 				zoom={setLightbox}
 				rewindable={rewindApi.canRewind}
 				onRewind={rewindApi.onRewind}
+				artifacts={artsRef.current}
+				onOpenArtifact={openArtifact}
 			/>
 		),
-		[sessionKey, rewindApi],
+		[sessionKey, rewindApi, artsVersion, openArtifact],
 	);
 	const addPendingCb = useCallback((text: string, queued: boolean) => {
 		const id = nextPendingId();
@@ -1466,7 +1527,12 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 								}
 					}
 				>
-					<ArtifactPanel sessionKey={sessionKey} onClose={() => toggleArtifacts(false)} />
+					<ArtifactPanel
+						sessionKey={sessionKey}
+						onClose={() => toggleArtifacts(false)}
+						refreshKey={artsVersion}
+						focus={focus}
+					/>
 				</aside>
 			)}
 

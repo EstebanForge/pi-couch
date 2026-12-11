@@ -78,3 +78,24 @@ it("renders short fences open with no fold chrome", () => {
 	expect(html).not.toContain("· 2 lines");
 	expect(html).toContain(`aria-label="Copy code"`);
 });
+
+describe("mermaid fences", () => {
+	const flat = (html: string) => html.replace(/<!--.*?-->/g, "");
+
+	it("render a diagram placeholder instead of folded code", () => {
+		const html = flat(
+			renderToString(<Markdown text={"Before.\n\n```mermaid\ngraph TD; A-->B;\n```\n\nAfter."} />),
+		);
+		expect(html).toContain("mermaid");
+		expect(html).toContain("Before.");
+		expect(html).toContain("After.");
+		// the fence itself must not surface as highlighted code
+		expect(html).not.toContain("graph TD");
+	});
+
+	it("leaves other code fences folded as before", () => {
+		const html = flat(renderToString(<Markdown text={"```bash\ngraph TD; A-->B;\n```"} />));
+		expect(html).not.toContain("mermaid");
+		expect(html).toContain("graph TD");
+	});
+});

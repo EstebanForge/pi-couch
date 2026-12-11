@@ -286,14 +286,14 @@ export async function startFixture() {
 				json(res, 200, {
 					artifacts: [
 						{
-							seq: 3,
+							seq: 12,
 							kind: "markdown",
 							title: "Fixture plan",
 							content: "# Fixture plan\n\nBody text.",
 						},
-						{ seq: 6, kind: "html", title: "Fixture page", refs: ["fixture-page.html"] },
+						{ seq: 13, kind: "html", title: "Fixture page", refs: ["fixture-page.html"] },
 						{
-							seq: 9,
+							seq: 14,
 							kind: "images",
 							title: "Fixture shots",
 							refs: ["img-0-aaaa.png", "img-1-bbbb.png"],

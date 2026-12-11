@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type Artifact, artifactFileUrl, getArtifacts } from "../api";
 import { FaChevronLeft, FaChevronRight, FaFileCode, FaFileLines, FaImages, FaXmark } from "./fa";
 import { Markdown } from "./Markdown";
@@ -41,9 +41,15 @@ function fmtTime(ms?: number): string {
 export function ArtifactPanel({
 	sessionKey,
 	onClose,
+	refreshKey = 0,
+	focus = null,
 }: {
 	sessionKey: string;
 	onClose: () => void;
+	/** bumps when the session learns of a new artifact (SSE): refetch */
+	refreshKey?: number;
+	/** chip taps land here; the panel opens that artifact */
+	focus?: { seq: number; n: number } | null;
 }) {
 	const [state, setState] = useState<PanelState>({ s: "loading" });
 	const [view, setView] = useState<PanelView>({ s: "list" });
@@ -65,6 +71,35 @@ export function ArtifactPanel({
 			alive = false;
 		};
 	}, [sessionKey]);
+
+	// Live arrival: a version bump refetches without clobbering the
+	// open viewer; the merge lands in state only.
+	const first = useRef(true);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey is a trigger: the version bump refetches the derived list
+	useEffect(() => {
+		if (first.current) {
+			first.current = false;
+			return;
+		}
+		let alive = true;
+		getArtifacts(sessionKey)
+			.then((res) => {
+				if (alive) setState({ s: "ok", arts: res.artifacts });
+			})
+			.catch(() => {
+				// keep the current list; the next bump retries
+			});
+		return () => {
+			alive = false;
+		};
+	}, [refreshKey, sessionKey]);
+
+	// A chip tap focuses its artifact once the list carries it.
+	useEffect(() => {
+		if (!focus || state.s !== "ok") return;
+		const art = state.arts.find((a) => a.seq === focus.seq);
+		if (art) setView({ s: "artifact", art, slide: 0 });
+	}, [focus, state]);
 
 	// The derivation walks oldest-first; the panel reads newest-first.
 	const arts = state.s === "ok" ? [...state.arts].reverse() : [];
