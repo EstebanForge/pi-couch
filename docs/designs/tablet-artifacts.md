@@ -4,6 +4,8 @@ Tablet split view: transcript left, artifacts panel right, phone gets a sheet. D
 
 ## Settled decisions
 
+Amendments after implementation are recorded in ADR-0017: D5's door shape (ref-in-path, kind-typed mime, CSP sandbox) and D3's image handling (copied into the artifacts dir, not streamed from the session cwd) are superseded there.
+
 - D1. Agent-declared. A pi extension (`extensions/couch-pi-artifacts.ts`, `defineTool`, same symlink install + restart caveat as the bridge) publishes an `artifact` tool. The model decides when to create and present an artifact. The tool call lands in the transcript; the server derives the artifact index from those calls.
 - D2. Tool shape. One tool, atomic call = create + present: `title` (model names the artifact), `kind` (html / markdown / images), `content` for markdown (inline text), file references for html and images.
 - D3. Storage. HTML artifacts are written by the extension as files under an extension-owned path, one folder per conversation: `~/.local/state/couch-pi/artifacts/<pi-session-uuid>/`. Transcript carries the declaration, bytes live on disk. Orphan folders whose session jsonl is gone get pruned by a later sweep, noted in the ADR.

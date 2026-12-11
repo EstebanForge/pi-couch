@@ -221,15 +221,11 @@ function ToolStep({
 	sessionKey,
 	live = false,
 	zoom,
-	artifact,
-	onOpenArtifact,
 }: {
 	pair: ToolPair;
 	sessionKey: string;
 	live?: boolean;
 	zoom: (src: string) => void;
-	artifact: Artifact | null;
-	onOpenArtifact: (seq: number) => void;
 }) {
 	const [open, setOpen] = useState(false);
 	const first = pair.outs[0];
@@ -263,20 +259,6 @@ function ToolStep({
 					</span>
 				) : null}
 			</button>
-			{artifact && (
-				<button
-					type="button"
-					aria-label={`Open ${artifact.title} in the artifacts panel`}
-					onClick={() => onOpenArtifact(artifact.seq)}
-					className="press-scale mt-0.5 flex min-h-9 w-full items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 text-left text-[12px] text-accent"
-				>
-					<FaImages size={13} className="shrink-0" />
-					<span className="min-w-0 flex-1 truncate font-medium">{artifact.title}</span>
-					<span className="shrink-0 text-[10.5px] tracking-wide uppercase opacity-80">
-						open in panel
-					</span>
-				</button>
-			)}
 			{open && (
 				<div className="ml-3 border-l border-base-300 pl-2">
 					{live && pair.call && pair.outs.length === 0 && (
@@ -746,6 +728,29 @@ const Block = memo(function Block({
 					{block.items.length > 3 ? "…" : ""}
 				</span>
 			</button>
+			{pairs.some((p) => p.call && artifacts.has(p.call.seq)) && (
+				<div className="mt-0.5 space-y-0.5">
+					{pairs.map((p) => {
+						const a = p.call ? artifacts.get(p.call.seq) : null;
+						if (!a) return null;
+						return (
+							<button
+								key={a.seq}
+								type="button"
+								aria-label={`Open ${a.title} in the artifacts panel`}
+								onClick={() => onOpenArtifact(a.seq)}
+								className="press-scale flex min-h-9 w-full items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 text-left text-[12px] text-accent"
+							>
+								<FaImages size={13} className="shrink-0" />
+								<span className="min-w-0 flex-1 truncate font-medium">{a.title}</span>
+								<span className="shrink-0 text-[10.5px] tracking-wide uppercase opacity-80">
+									open in panel
+								</span>
+							</button>
+						);
+					})}
+				</div>
+			)}
 			{open && (
 				<div className="mt-0.5">
 					{pairs.map((p) => (
@@ -755,8 +760,6 @@ const Block = memo(function Block({
 							sessionKey={sessionKey}
 							live={live && p === trailing}
 							zoom={zoom}
-							artifact={p.call ? (artifacts.get(p.call.seq) ?? null) : null}
-							onOpenArtifact={onOpenArtifact}
 						/>
 					))}
 				</div>

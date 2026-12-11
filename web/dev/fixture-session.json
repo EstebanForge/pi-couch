@@ -19,6 +19,10 @@
  },
  {
   "kind": "text",
+  "text": "Here is the flow as a diagram:\n\n```mermaid\ngraph TD; A[Start]-->B[Build]; B-->C[Done];\n```"
+ },
+ {
+  "kind": "text",
   "text": "Here is the planned change. The composer sits under the transcript, quick keys above it."
  },
  {
@@ -42,10 +46,6 @@
  {
   "kind": "text",
   "text": "Done \u2014 the strip renders above the composer card."
- },
- {
-  "kind": "text",
-  "text": "Here is the flow as a diagram:\n\n```mermaid\ngraph TD; A[Start]-->B[Build]; B-->C[Done];\n```"
  },
  {
   "kind": "tool_call",

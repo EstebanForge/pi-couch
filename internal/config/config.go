@@ -101,9 +101,7 @@ func Load() (Config, error) {
 		if cfg.SessionsDir == "" {
 			cfg.SessionsDir = defaultSessions()
 		}
-		if cfg.ArtifactsDir == "" {
-			cfg.ArtifactsDir = cmp.Or(os.Getenv("PICOUCH_ARTIFACTS_DIR"), defaultArtifacts())
-		}
+		cfg.ArtifactsDir = cmp.Or(os.Getenv("PICOUCH_ARTIFACTS_DIR"), cfg.ArtifactsDir, defaultArtifacts())
 		cfg.AccessToken = cmp.Or(os.Getenv("PICOUCH_ACCESS_TOKEN"), cfg.AccessToken)
 		if err := validateDriver(path, cfg.Driver); err != nil {
 			return Defaults(), err
@@ -119,9 +117,7 @@ func Load() (Config, error) {
 	if cfg.SessionsDir == "" {
 		cfg.SessionsDir = defaultSessions()
 	}
-	if cfg.ArtifactsDir == "" {
-		cfg.ArtifactsDir = cmp.Or(os.Getenv("PICOUCH_ARTIFACTS_DIR"), defaultArtifacts())
-	}
+	cfg.ArtifactsDir = cmp.Or(os.Getenv("PICOUCH_ARTIFACTS_DIR"), cfg.ArtifactsDir, defaultArtifacts())
 	cfg.AccessToken = cmp.Or(os.Getenv("PICOUCH_ACCESS_TOKEN"), cfg.AccessToken)
 	if err := validateDriver(path, cfg.Driver); err != nil {
 		return Defaults(), err

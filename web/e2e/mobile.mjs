@@ -215,7 +215,7 @@ test("long-pressing the last user message rewinds and refills the composer", asy
 	await page.screenshot(artifacts, "07-rewind-dialog");
 	await page.tapText("Rewind");
 	await eventually(() => fixture.state.rewinds.length === 1, "rewind request");
-	assert.deepEqual(fixture.state.rewinds[0], { key: "demo", seq: 9 });
+	assert.deepEqual(fixture.state.rewinds[0], { key: "demo", seq: 10 });
 	await page.waitFor(
 		`document.querySelector('textarea').value === ${JSON.stringify(lastUserText)}`,
 		"composer refilled with the rewound message",

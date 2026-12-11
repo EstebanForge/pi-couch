@@ -26,7 +26,7 @@ type Artifact struct {
 // else in the transcript is not our contract.
 var artifactKinds = map[string]bool{"markdown": true, "html": true, "images": true}
 
-// artifactRefSafe: extension-generated names are [A-Za-z0-9._-] only;
+// ArtifactRefSafe: extension-generated names are [A-Za-z0-9._-] only;
 // a ref outside that set (slash, ..) never came from the extension.
 // Exported: the file endpoint re-checks before touching disk.
 func ArtifactRefSafe(ref string) bool {

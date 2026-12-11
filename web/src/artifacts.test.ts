@@ -27,13 +27,10 @@ describe("carriesArtifact", () => {
 	it("fires on an artifact tool call", () => {
 		expect(carriesArtifact([call("read"), call("artifact")])).toBe(true);
 	});
-	it("ignores other calls, results and text rows", () => {
+	it("fires on the artifact result too: it is what carries the refs", () => {
 		expect(
-			carriesArtifact([
-				call("read"),
-				{ kind: "tool_result", text: "y", tool_name: "artifact", seq: 2 },
-			]),
-		).toBe(false);
+			carriesArtifact([{ kind: "tool_result", text: "y", tool_name: "artifact", seq: 2 }]),
+		).toBe(true);
 		expect(carriesArtifact([{ kind: "text", text: "artifact", seq: 3 }])).toBe(false);
 		expect(carriesArtifact([])).toBe(false);
 	});

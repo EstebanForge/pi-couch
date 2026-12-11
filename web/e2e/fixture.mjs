@@ -85,6 +85,22 @@ export async function startFixture() {
 	};
 	const sessions = [structuredClone(demoSession)];
 
+	// The artifacts index the route serves; reset() restores the
+	// default. pushArtifactCall/Result append transcript entries as two
+	// separate SSE appends, mirroring how pi lands the call and the
+	// storing result in distinct entries.
+	const defaultArtifacts = [
+		{ seq: 12, kind: "markdown", title: "Fixture plan", content: "# Fixture plan\n\nBody text." },
+		{ seq: 13, kind: "html", title: "Fixture page", refs: ["fixture-page.html"] },
+		{ seq: 16, kind: "images", title: "Fixture shots", refs: ["img-0-aaaa.png", "img-1-bbbb.png"] },
+	];
+	let demoArtifacts = structuredClone(defaultArtifacts);
+	const broadcastAppend = (item) => {
+		for (const res of transcriptStreams) {
+			writeEvent(res, "append", { items: [{ ...item, seq: recorded.length }] });
+		}
+	};
+
 	// A browsable tree for the folder picker: every listed dir answers with
 	// its own children, so a tap must change the listing.
 	const dirsTree = {
@@ -169,6 +185,7 @@ export async function startFixture() {
 		state.metricsRequests = 0;
 		state.resetDelay = 0;
 		state.rewinds.length = 0;
+		demoArtifacts = structuredClone(defaultArtifacts);
 		sessions.splice(0, sessions.length, structuredClone(demoSession));
 	};
 	const closeDialog = () => {
@@ -283,23 +300,7 @@ export async function startFixture() {
 				return;
 			}
 			if (path === "/api/sessions/demo/artifacts" && req.method === "GET") {
-				json(res, 200, {
-					artifacts: [
-						{
-							seq: 12,
-							kind: "markdown",
-							title: "Fixture plan",
-							content: "# Fixture plan\n\nBody text.",
-						},
-						{ seq: 13, kind: "html", title: "Fixture page", refs: ["fixture-page.html"] },
-						{
-							seq: 14,
-							kind: "images",
-							title: "Fixture shots",
-							refs: ["img-0-aaaa.png", "img-1-bbbb.png"],
-						},
-					],
-				});
+				json(res, 200, { artifacts: demoArtifacts });
 				return;
 			}
 			const artifactFile = path.match(
@@ -307,9 +308,13 @@ export async function startFixture() {
 			);
 			if (artifactFile && req.method === "GET") {
 				const ref = decodeURIComponent(artifactFile[3]);
-				if (ref === "fixture-page.html") {
+				if (ref === "fixture-page.html" || ref === "late-page.html") {
 					res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-					res.end("<!doctype html><html><body><h1>Fixture page ok</h1></body></html>");
+					const body =
+						ref === "late-page.html"
+							? "<!doctype html><html><body>late ok</body></html>"
+							: "<!doctype html><html><body><h1>Fixture page ok</h1></body></html>";
+					res.end(body);
 				} else if (ref.endsWith(".png")) {
 					const png = Buffer.from(
 						"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -440,6 +445,29 @@ export async function startFixture() {
 			state.status = "blocked";
 		},
 		setIdle,
+		setArtifacts(list) {
+			demoArtifacts = structuredClone(list);
+		},
+		pushArtifactCall(title) {
+			recorded.push({
+				kind: "tool_call",
+				text: JSON.stringify({ title, kind: "html" }),
+				tool_name: "artifact",
+			});
+			// the server keys the record on the CALL's seq; the result's
+			// own seq is one higher and never appears in the payload
+			state.lastArtifactCallSeq = recorded.length;
+			broadcastAppend(recorded[recorded.length - 1]);
+		},
+		pushArtifactResult(title, refs) {
+			recorded.push({
+				kind: "tool_result",
+				text: JSON.stringify({ ok: true, refs }),
+				tool_name: "artifact",
+			});
+			demoArtifacts.push({ seq: state.lastArtifactCallSeq, kind: "html", title, refs });
+			broadcastAppend(recorded[recorded.length - 1]);
+		},
 		pushAssistant(text, key = "long") {
 			if (key !== "long") return;
 			longItems.push({ kind: "text", text });

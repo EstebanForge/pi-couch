@@ -217,3 +217,36 @@ test("chips open the panel focused and mermaid renders in the transcript", async
 	);
 	await page.tap('button[aria-label="Close artifacts"]');
 });
+
+test("live arrival: the result append completes the record and the viewer fills", async () => {
+	fixture.reset();
+	await open("/sessions/demo");
+	await page.waitFor("document.querySelector('textarea')", "session composer");
+	await ensurePanelOpen();
+	// the call append alone: the list gains the record, refs still empty
+	fixture.pushArtifactCall("Late page");
+	await eventually(
+		() => page.evaluate("document.body.innerText.includes('Late page')"),
+		"chip record from the call append",
+	);
+	// the result append carries the refs; the refetch must complete it
+	fixture.pushArtifactResult("Late page", ["late-page.html"]);
+	await eventually(
+		() => page.evaluate("document.body.innerText.includes('Late page')"),
+		"record still listed after the result append",
+	);
+	await tapUntil(
+		'button[aria-label="Open Late page in the artifacts panel"]',
+		() => page.evaluate("!!document.querySelector('iframe[title=\"Late page\"]')"),
+		"the late page chip",
+	);
+	await eventually(
+		() =>
+			page.evaluate(
+				"document.querySelector('iframe[title=\"Late page\"]')?.src.includes('/artifacts/14/file/late-page.html')",
+			),
+		"late artifact viewer with the stored ref",
+	);
+	await page.screenshot(artifacts, "06-live-arrival");
+	await page.tap('button[aria-label="Close artifacts"]');
+});

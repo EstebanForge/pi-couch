@@ -7,11 +7,13 @@ export function artifactsBySeq(arts: Artifact[]): Map<number, Artifact> {
 	return new Map(arts.map((a) => [a.seq, a]));
 }
 
-// An append carrying an artifact declaration means the derived list is
-// stale; the caller refetches. Result rows never carry artifacts, so
-// the check stays cheap on the hot append path.
+// An append carrying an artifact declaration or its tool result makes
+// the derived list stale: the call lands first (no refs yet), the
+// result follows in its own append and is what completes the record.
 export function carriesArtifact(items: StreamItem[]): boolean {
-	return items.some((it) => it.kind === "tool_call" && it.tool_name === "artifact");
+	return items.some(
+		(it) => (it.kind === "tool_call" || it.kind === "tool_result") && it.tool_name === "artifact",
+	);
 }
 
 export type ArtifactFilter = "all" | "markdown" | "html" | "images";
