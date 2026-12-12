@@ -49,7 +49,6 @@ export function MicWave({ levels }: { levels: RefObject<number[]> }) {
 		<canvas
 			ref={canvas}
 			className="pointer-events-none absolute inset-0 h-full w-full"
-			aria-hidden="true"
 		/>
 	);
 }
