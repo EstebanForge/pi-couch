@@ -30,9 +30,11 @@ export function MicWave({ levels }: { levels: RefObject<number[]> }) {
 				const maxBar = Math.min(h - 4 * dpr, 40 * dpr);
 				ctx.fillStyle = "rgb(239 68 68)";
 				for (let i = 0; i < count; i++) {
-					// newest bars at the right edge, history sliding left
-					const idx = data.length - count + i;
-					const v = idx >= 0 ? Math.min(1, Math.sqrt(data[idx] * 8)) : 0.02;
+					// newest bars at the right edge; shorter history stretches
+					// across the full strip so bars always reach both borders
+					const n = data.length;
+					const src = n === 0 ? -1 : Math.floor(((count - 1 - i) * n) / count);
+					const v = src >= 0 ? Math.min(1, Math.sqrt(data[src] * 8)) : 0.02;
 					const bh = Math.max(2 * dpr, v * maxBar);
 					ctx.fillRect(i * step, mid - bh / 2, barW, bh);
 				}

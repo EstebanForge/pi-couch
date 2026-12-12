@@ -147,7 +147,7 @@ export const Composer = memo(function Composer(props: {
 						onError: micFail,
 						onLevel: (rms) => {
 							micLevels.current.push(rms);
-							if (micLevels.current.length > 64) micLevels.current.shift();
+							if (micLevels.current.length > 128) micLevels.current.shift();
 						},
 					})
 				: Promise.resolve(
