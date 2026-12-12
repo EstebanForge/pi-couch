@@ -45,10 +45,5 @@ export function MicWave({ levels }: { levels: RefObject<number[]> }) {
 		raf = requestAnimationFrame(draw);
 		return () => cancelAnimationFrame(raf);
 	}, [levels]);
-	return (
-		<canvas
-			ref={canvas}
-			className="pointer-events-none absolute inset-0 h-full w-full"
-		/>
-	);
+	return <canvas ref={canvas} className="pointer-events-none absolute inset-0 h-full w-full" />;
 }
