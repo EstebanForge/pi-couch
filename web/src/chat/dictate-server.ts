@@ -54,6 +54,7 @@ export async function startServerDictation(cb: {
 	onFinal: (text: string) => void;
 	onEnd: () => void;
 	onError: (reason: string) => void;
+	onLevel?: (rms: number) => void;
 }): Promise<ServerDictation | null> {
 	// Before the first await: inside the tap gesture, so the context is
 	// allowed to run on iOS where post-await activation may lapse.
@@ -72,6 +73,8 @@ export async function startServerDictation(cb: {
 	const rate = ctx.sampleRate;
 	let worklet: AudioWorkletNode | null = null;
 	const chunks: Float32Array[] = [];
+	let levelSum = 0;
+	let levelFrames = 0;
 	try {
 		// Android WebView refuses module scripts on data:/blob: URLs
 		// ("Failed to load worklet module script"), so the processor is
@@ -80,7 +83,19 @@ export async function startServerDictation(cb: {
 		await ctx.resume();
 		const src = ctx.createMediaStreamSource(stream);
 		worklet = new AudioWorkletNode(ctx, "pcm-tap");
-		worklet.port.onmessage = (e) => chunks.push(e.data as Float32Array);
+		worklet.port.onmessage = (e) => {
+			const d = e.data as Float32Array;
+			chunks.push(d);
+			// Rolling RMS for the live mic strip: batches of ~2400 frames
+			// are one emit per ~50ms at device sample rate.
+			for (let i = 0; i < d.length; i++) levelSum += d[i] * d[i];
+			levelFrames += d.length;
+			if (levelFrames >= 2400 && cb.onLevel) {
+				cb.onLevel(Math.sqrt(levelSum / levelFrames));
+				levelSum = 0;
+				levelFrames = 0;
+			}
+		};
 		src.connect(worklet);
 		// The render graph only pulls nodes with a path to the destination;
 		// an unconnected worklet never runs its process(). The processor

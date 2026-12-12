@@ -57,6 +57,7 @@ import {
 	FaTableCellsLarge,
 	FaXmark,
 } from "./fa";
+import { MicWave } from "./MicWave";
 import { stalledApply } from "./modelApply";
 import { Spinner } from "./Spinner";
 
@@ -103,6 +104,7 @@ export const Composer = memo(function Composer(props: {
 	const [micMode, setMicMode] = useState<"server" | "legacy" | "none">("none");
 	const [micState, setMicState] = useState<"off" | "rec" | "busy">("off");
 	const micActive = useRef<{ stop: () => void | Promise<void> } | null>(null);
+	const micLevels = useRef<number[]>([]);
 	const quickCmds = useMemo(() => quickCommands(), []);
 
 	useEffect(() => {
@@ -135,12 +137,17 @@ export const Composer = memo(function Composer(props: {
 			return;
 		}
 		setMicState("busy");
+		micLevels.current = [];
 		const start =
 			micMode === "server"
 				? startServerDictation({
 						onFinal: micAppend,
 						onEnd: () => setMicState("off"),
 						onError: micFail,
+						onLevel: (rms) => {
+							micLevels.current.push(rms);
+							if (micLevels.current.length > 64) micLevels.current.shift();
+						},
 					})
 				: Promise.resolve(
 						startDictation({
@@ -630,6 +637,7 @@ export const Composer = memo(function Composer(props: {
 			{/* composer card */}
 			<div className="px-2 pt-1">
 				<div className="rounded-3xl border border-base-content/10 bg-base-200/90 p-2 shadow-top-surface backdrop-blur-md">
+					{micMode === "server" && micState === "rec" && <MicWave levels={micLevels} />}
 					<textarea
 						ref={ta}
 						value={text}

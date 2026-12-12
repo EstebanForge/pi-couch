@@ -1,0 +1,43 @@
+import { type RefObject, useEffect, useRef } from "react";
+
+// Live mic level strip shown while the server dictation engine records.
+// Bars mirror around the vertical center, drawn from RMS levels the
+// engine pushes into a shared ref about 20 times per second. Canvas
+// rather than DOM bars: one element, one rAF, no per-frame React work.
+export function MicWave({ levels }: { levels: RefObject<number[]> }) {
+	const canvas = useRef<HTMLCanvasElement>(null);
+	useEffect(() => {
+		let raf = 0;
+		const draw = () => {
+			const el = canvas.current;
+			const ctx = el?.getContext("2d");
+			if (el && ctx) {
+				const dpr = window.devicePixelRatio || 1;
+				const w = el.clientWidth * dpr;
+				const h = el.clientHeight * dpr;
+				if (el.width !== w || el.height !== h) {
+					el.width = w;
+					el.height = h;
+				}
+				ctx.clearRect(0, 0, w, h);
+				const data = levels.current ?? [];
+				const barW = 2 * dpr;
+				const step = 4 * dpr;
+				const count = Math.max(1, Math.floor(w / step));
+				const mid = h / 2;
+				ctx.fillStyle = "rgb(239 68 68)";
+				for (let i = 0; i < count; i++) {
+					// newest bars at the right edge, history sliding left
+					const idx = data.length - count + i;
+					const v = idx >= 0 ? Math.min(1, Math.sqrt(data[idx] * 8)) : 0.02;
+					const bh = Math.max(2 * dpr, v * (h - 4 * dpr));
+					ctx.fillRect(i * step, mid - bh / 2, barW, bh);
+				}
+			}
+			raf = requestAnimationFrame(draw);
+		};
+		raf = requestAnimationFrame(draw);
+		return () => cancelAnimationFrame(raf);
+	}, [levels]);
+	return <canvas ref={canvas} className="h-[26px] w-full" aria-hidden="true" />;
+}
