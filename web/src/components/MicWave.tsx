@@ -30,12 +30,12 @@ export function MicWave({ levels }: { levels: RefObject<number[]> }) {
 				const maxBar = Math.min(h - 4 * dpr, 40 * dpr);
 				ctx.fillStyle = "rgb(239 68 68)";
 				for (let i = 0; i < count; i++) {
-					// While history is thinner than the grid it stretches across
-					// the full strip; at n == count both mappings coincide, and
-					// past that bars slide left uniformly per new sample.
+					// Bars appear at the right edge and slide left at one slot
+					// per sample; slots without history yet stay empty.
 					const n = data.length;
-					const idx = n < count ? Math.floor(((count - 1 - i) * n) / count) : n - count + i;
-					const v = n === 0 ? 0.02 : Math.min(1, Math.sqrt(data[idx] * 8));
+					const idx = n - count + i;
+					if (idx < 0) continue;
+					const v = Math.min(1, Math.sqrt(data[idx] * 8));
 					const bh = Math.max(2 * dpr, v * maxBar);
 					ctx.fillRect(i * step, mid - bh / 2, barW, bh);
 				}
