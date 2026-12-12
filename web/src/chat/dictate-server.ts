@@ -42,8 +42,10 @@ export async function startServerDictation(cb: {
 	let worklet: AudioWorkletNode | null = null;
 	const chunks: Float32Array[] = [];
 	try {
-		const url = new URL("./pcm-worklet.js", import.meta.url);
-		await ctx.audioWorklet.addModule(url);
+		// Android WebView refuses module scripts on data:/blob: URLs
+		// ("Failed to load worklet module script"), so the processor is
+		// served as a real same-origin file from web/public/.
+		await ctx.audioWorklet.addModule("/pcm-worklet.js");
 		await ctx.resume();
 		const src = ctx.createMediaStreamSource(stream);
 		worklet = new AudioWorkletNode(ctx, "pcm-tap");
