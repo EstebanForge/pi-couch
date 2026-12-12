@@ -29,6 +29,9 @@ echo "== web: tsc + biome"
 echo "== web: vitest"
 (cd web && ./node_modules/.bin/vitest run)
 
+echo "== extensions: node --test"
+node --test extensions/
+
 echo "== web: mobile browser E2E"
 (cd web && npm run test:e2e)
 

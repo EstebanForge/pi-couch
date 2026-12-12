@@ -13,9 +13,12 @@ import {
 	readFileSync,
 	realpathSync,
 	statSync,
+	unlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { execFile } from "node:child_process";
 import { basename, extname, join } from "node:path";
+import { tmpdir } from "node:os";
 
 declare const process: { env: Record<string, string | undefined> };
 declare const crypto: { randomUUID?: () => string };
@@ -54,6 +57,13 @@ interface ArtifactParams {
 	file?: string;
 	files?: string[];
 	url?: string;
+	publish?: boolean;
+}
+
+interface HerdrPublishResult {
+	ok: boolean;
+	ids?: string[];
+	error?: string;
 }
 
 // Must match the server's artifacts_dir default (internal/config).
@@ -93,6 +103,58 @@ function slugify(title: string): string {
 	return s || "artifact";
 }
 
+// ---- herdr-artifact publish (opt-in) ----
+// The store and the review server live on this machine, so a plain execFile is
+// the whole bridge. Publishing is best-effort: it must never fail the panel
+// reply, and it rides only the CLI, never raw store files.
+
+export function herdrPublishArgs(opts: {
+	title: string;
+	file?: string;
+	url?: string;
+	index?: number;
+	count?: number;
+}): string[] {
+	const title =
+		opts.count && opts.count > 1 && opts.index !== undefined
+			? `${opts.title} ${opts.index + 1}/${opts.count}`
+			: opts.title;
+	return opts.url
+		? ["publish", "--url", opts.url, "--title", title]
+		: ["publish", opts.file ?? "", "--title", title];
+}
+
+export function parsePublishOutput(out: string): { id: string; version: number } | null {
+	const m = /published (\S+) v(\d+)/.exec(out);
+	return m ? { id: m[1], version: Number(m[2]) } : null;
+}
+
+function execFileP(bin: string, args: string[], timeoutMs: number): Promise<string> {
+	return new Promise((resolve, reject) => {
+		execFile(bin, args, { timeout: timeoutMs }, (err, stdout, stderr) => {
+			if (!err) return resolve(String(stdout));
+			if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+				reject(Object.assign(new Error("enoent"), { enoent: true }));
+				return;
+			}
+			reject(new Error((stderr || err.message || "publish failed").trim()));
+		});
+	});
+}
+
+async function herdrExec(args: string[]): Promise<string> {
+	// The core's PATH capture carries ~/.local/bin; the absolute path covers
+	// a process whose PATH predates it.
+	for (const bin of ["herdr-artifact", join(HOME, ".local", "bin", "herdr-artifact")]) {
+		try {
+			return await execFileP(bin, args, 30000);
+		} catch (err) {
+			if (!(err as { enoent?: boolean }).enoent) throw err;
+		}
+	}
+	throw new Error("herdr-artifact_not_found");
+}
+
 // Screenshots may carry no extension; sniff the magic bytes first.
 function imageExt(buf: Uint8Array, srcPath: string): string {
 	if (
@@ -122,14 +184,65 @@ function imageExt(buf: Uint8Array, srcPath: string): string {
 }
 
 export default function couchPiArtifacts(pi: ExtensionAPI) {
-	const reply = (ok: boolean, refs?: string[], error?: string): ToolReply => ({
+	const reply = (
+		ok: boolean,
+		refs?: string[],
+		error?: string,
+		herdr?: HerdrPublishResult,
+	): ToolReply => ({
 		content: [
 			{
 				type: "text",
-				text: JSON.stringify(error ? { ok, error } : { ok, refs }),
+				text: JSON.stringify(
+					error
+						? { ok, error }
+						: herdr
+							? { ok, refs, herdr }
+							: { ok, refs },
+				),
 			},
 		],
 	});
+
+	// Publishes the panel-approved artifact to the herdr store through the CLI.
+	// The html and image bytes go from the panel store copy (already jail-approved
+	// and content-copied by the CLI), markdown rides a temp file the CLI copies
+	// before it returns, url rides --url.
+	async function publishToHerdr(
+		p: ArtifactParams,
+		dir: string,
+		refs: string[],
+	): Promise<HerdrPublishResult> {
+		const ids: string[] = [];
+		const failed: string[] = [];
+		let temp: string | null = null;
+		try {
+			const items: { file?: string; url?: string; index?: number; count?: number }[] = [];
+			if (p.kind === "url") items.push({ url: (p.url ?? "").trim() });
+			else if (p.kind === "html" && refs[0]) items.push({ file: join(dir, refs[0]) });
+			else if (p.kind === "images") {
+				refs.forEach((r, i) => items.push({ file: join(dir, r), index: i, count: refs.length }));
+			} else if (p.kind === "markdown" && p.content) {
+				temp = join(tmpdir(), `pi-artifact-${rand4()}.md`);
+				writeFileSync(temp, p.content, { mode: 0o600, flag: "wx" });
+				items.push({ file: temp });
+			}
+			for (const item of items) {
+				try {
+					const out = await herdrExec(herdrPublishArgs({ title: p.title, ...item }));
+					const parsed = parsePublishOutput(out);
+					if (parsed) ids.push(parsed.id);
+					else failed.push(`unreadable output: ${out.trim().slice(0, 80)}`);
+				} catch (e) {
+					failed.push(e instanceof Error ? e.message : String(e));
+				}
+			}
+		} finally {
+			if (temp) unlinkSync(temp);
+		}
+		if (!ids.length && !failed.length) return { ok: false, error: "nothing_to_publish" };
+		return failed.length ? { ok: false, ids, error: failed.join("; ") } : { ok: true, ids };
+	}
 
 	// Stored bytes may only come from the session workdir or the temp
 	// dir (where browser screenshots land); anything else is a
@@ -222,6 +335,11 @@ export default function couchPiArtifacts(pi: ExtensionAPI) {
 						"https URL reachable from the phone or tablet; required for kind=url",
 					maxLength: 2048,
 				},
+				publish: {
+					type: "boolean",
+					description:
+						"Also publish to the Herdr artifacts hub on this machine (herdr-artifact in ~/.local/bin). Opt in only when the user asks for the artifact in Herdr desktop review; the phone panel always gets it anyway.",
+				},
 			},
 			required: ["title", "kind"],
 		},
@@ -230,23 +348,37 @@ export default function couchPiArtifacts(pi: ExtensionAPI) {
 			const uuid = sessionUUID(ctx?.sessionManager?.getSessionFile?.());
 			if (!uuid) return reply(false, undefined, "no_session_file");
 			const dir = join(ROOT, uuid);
+			// Publish is additive: it runs only after the panel side succeeded and
+			// can never turn a good panel reply into a failure.
+			const finish = (
+				ok: boolean,
+				refs?: string[],
+				error?: string,
+			): Promise<ToolReply> => {
+				if (ok && !error && p.publish) {
+					return publishToHerdr(p, dir, refs ?? []).then((herdr) =>
+						reply(ok, refs, undefined, herdr),
+					);
+				}
+				return Promise.resolve(reply(ok, refs, error));
+			};
 			try {
 				switch (p.kind) {
 					case "markdown": {
-						if (!p.content) return reply(false, undefined, "missing_content");
-						return reply(true);
+						if (!p.content) return finish(false, undefined, "missing_content");
+						return finish(true);
 					}
 					case "url": {
 						// the panel opens this on the viewing device, so only
 						// absolute http(s) addresses qualify; no bytes are stored
 						const u = (p.url ?? "").trim();
 						if (u.length > 2048 || !/^https?:\/\/\S+$/.test(u)) {
-							return reply(false, undefined, "bad_url");
+							return finish(false, undefined, "bad_url");
 						}
-						return reply(true);
+						return finish(true);
 					}
 					case "html": {
-						if (!p.file) return reply(false, undefined, "missing_file");
+						if (!p.file) return finish(false, undefined, "missing_file");
 						const buf = readDeclared(p.file, ctx?.cwd);
 						mkdirSync(dir, { recursive: true });
 						const ext =
@@ -257,12 +389,12 @@ export default function couchPiArtifacts(pi: ExtensionAPI) {
 							ext,
 							buf,
 						);
-						return reply(true, [name]);
+						return finish(true, [name]);
 					}
 					case "images": {
 						const srcs = (p.files ?? []).slice(0, 12);
 						if (srcs.length === 0)
-							return reply(false, undefined, "missing_files");
+							return finish(false, undefined, "missing_files");
 						mkdirSync(dir, { recursive: true });
 						const refs: string[] = [];
 						for (let i = 0; i < srcs.length; i++) {
@@ -275,13 +407,13 @@ export default function couchPiArtifacts(pi: ExtensionAPI) {
 							);
 							refs.push(name);
 						}
-						return reply(true, refs);
+						return finish(true, refs);
 					}
 					default:
-						return reply(false, undefined, "bad_kind");
+						return finish(false, undefined, "bad_kind");
 				}
 			} catch (err) {
-				return reply(
+				return finish(
 					false,
 					undefined,
 					err instanceof Error ? err.message : "store_failed",
