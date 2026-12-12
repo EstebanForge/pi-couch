@@ -89,6 +89,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.I
 	if pusher != nil {
 		a.vapidPublic = pusher.Public
 	}
+	go a.sweepArtifactsLoop(ctx, cfg.ArtifactRetentionDays)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           a.guard(stripTailscaleHeaders(a.auth(a.routes()))),

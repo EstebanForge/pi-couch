@@ -41,13 +41,17 @@ describe("filterByKind", () => {
 		{ seq: 1, kind: "markdown", title: "a" },
 		{ seq: 2, kind: "html", title: "b" },
 		{ seq: 3, kind: "images", title: "c" },
+		{ seq: 4, kind: "url", title: "d", url: "https://example.com/x" },
 	];
 	it("all keeps the order", () => {
-		expect(filterByKind(arts, "all" satisfies ArtifactFilter).map((a) => a.seq)).toEqual([1, 2, 3]);
+		expect(filterByKind(arts, "all" satisfies ArtifactFilter).map((a) => a.seq)).toEqual([
+			1, 2, 3, 4,
+		]);
 	});
 	it("each kind narrows to itself", () => {
 		expect(filterByKind(arts, "markdown").map((a) => a.seq)).toEqual([1]);
 		expect(filterByKind(arts, "html").map((a) => a.seq)).toEqual([2]);
 		expect(filterByKind(arts, "images").map((a) => a.seq)).toEqual([3]);
+		expect(filterByKind(arts, "url").map((a) => a.seq)).toEqual([4]);
 	});
 });

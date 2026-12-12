@@ -32,6 +32,12 @@ uploads_dir = "/tmp/pi-couch-uploads"
 #   artifacts_dir = "/home/you/.local/state/couch-pi/artifacts"
 artifacts_dir = ""
 
+# Delete artifacts older than this many days, at boot and daily.
+# Declarations are write-once, so the file's last modification is its
+# declaration time. 0 keeps everything forever.
+#   artifact_retention_days = 0
+artifact_retention_days = 30
+
 # agentmemory health probe, behind the memory chip in the composer.
 # Defaults to localhost:3111. The AGENTMEMORY_URL environment variable
 # overrides this value.

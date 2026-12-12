@@ -2,8 +2,10 @@ package pi
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -109,6 +111,67 @@ func TestArtifactsHTMLRefsFromResult(t *testing.T) {
 	}
 	if len(a.Refs) != 1 || a.Refs[0] != "dashboard-ab12.html" {
 		t.Fatalf("refs = %v", a.Refs)
+	}
+}
+
+func TestArtifactsURLKindCarriesAddress(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "sess")
+	path := filepath.Join(sub, "s1.jsonl")
+	args := mustQuote(t, map[string]any{
+		"title": "Deploy preview",
+		"kind":  "url",
+		"url":   "https://preview.example.com/report",
+	})
+	writeArtifactSession(t, path, headerLine, msgLine("b", "", "first"),
+		artifactCallLine("c", "b", "tc1", args),
+		artifactResultLine("d", "c", "tc1", mustQuote(t, map[string]any{"ok": true})))
+
+	ix := NewIndex(dir)
+	arts, err := ix.Artifacts("s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := firstArtifact(t, arts, "url")
+	if a.Title != "Deploy preview" || a.URL != "https://preview.example.com/report" {
+		t.Fatalf("title=%q url=%q", a.Title, a.URL)
+	}
+	if len(a.Refs) != 0 {
+		t.Fatalf("refs = %v, want none", a.Refs)
+	}
+}
+
+func TestArtifactsURLInvalidAddressSkipped(t *testing.T) {
+	// The panel opens declared links on the viewing device, so only
+	// absolute http(s) addresses derive an artifact: javascript:, other
+	// schemes, hostless and oversized strings are not our contract.
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "sess")
+	path := filepath.Join(sub, "s1.jsonl")
+	bad := []string{
+		"javascript:alert(1)",
+		"ftp://example.com/x",
+		"https://",
+		"https://example.com/" + strings.Repeat("a", 2048),
+		"",
+	}
+	lines := []string{headerLine, msgLine("b", "", "first")}
+	for i, u := range bad {
+		cid := fmt.Sprintf("tc%d", i)
+		args := mustQuote(t, map[string]any{"title": "Link", "kind": "url", "url": u})
+		lines = append(lines,
+			artifactCallLine(fmt.Sprintf("c%d", i), "b", cid, args),
+			artifactResultLine(fmt.Sprintf("d%d", i), fmt.Sprintf("c%d", i), cid, mustQuote(t, map[string]any{"ok": true})))
+	}
+	writeArtifactSession(t, path, lines...)
+
+	ix := NewIndex(dir)
+	arts, err := ix.Artifacts("s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(arts) != 0 {
+		t.Fatalf("arts = %d, want 0", len(arts))
 	}
 }
 

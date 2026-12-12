@@ -69,9 +69,9 @@ describe("wire contract goldens", () => {
 
 	it("artifacts list matches the client type", () => {
 		const res = golden("artifacts.json") as ArtifactsResponse;
-		expect(res.artifacts.length).toBe(3);
+		expect(res.artifacts.length).toBe(4);
 		const kinds = new Set(res.artifacts.map((a: Artifact) => a.kind));
-		expect(kinds).toEqual(new Set(["markdown", "html", "images"]));
+		expect(kinds).toEqual(new Set(["markdown", "html", "images", "url"]));
 		for (const a of res.artifacts) {
 			expect(typeof a.seq).toBe("number");
 			expect(a.title).toBeTruthy();
@@ -85,6 +85,9 @@ describe("wire contract goldens", () => {
 				"/api/sessions/k/artifacts/6/file/img-0-1111.png",
 			);
 		}
+		const link = res.artifacts.find((a: Artifact) => a.kind === "url");
+		expect(typeof link?.url).toBe("string");
+		expect(link?.url).toMatch(/^https:\/\//);
 	});
 
 	it("status event matches the client type", () => {

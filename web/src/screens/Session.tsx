@@ -34,6 +34,7 @@ import {
 	FaGaugeHigh,
 	FaHourglassHalf,
 	FaImages,
+	FaLinkSimple,
 	FaPencilAlt,
 	FaProjector,
 	FaXmark,
@@ -734,7 +735,23 @@ const Block = memo(function Block({
 					{pairs.map((p) => {
 						const a = p.call ? artifacts.get(p.call.seq) : null;
 						if (!a) return null;
-						return (
+						// url artifacts leave the app for the browser, like the panel rows
+						return a.kind === "url" ? (
+							<a
+								key={a.seq}
+								href={a.url}
+								target="_blank"
+								rel="noopener noreferrer"
+								aria-label={`Open ${a.title}`}
+								className="press-scale flex min-h-9 w-full items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 text-left text-[12px] text-accent"
+							>
+								<FaLinkSimple size={13} className="shrink-0" />
+								<span className="min-w-0 flex-1 truncate font-medium">{a.title}</span>
+								<span className="shrink-0 text-[10.5px] tracking-wide uppercase opacity-80">
+									open link
+								</span>
+							</a>
+						) : (
 							<button
 								key={a.seq}
 								type="button"

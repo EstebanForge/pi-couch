@@ -30,6 +30,10 @@ type Config struct {
 	// Where the artifact extension stores declared artifact bytes, one
 	// folder per session uuid. Must match the extension's root.
 	ArtifactsDir string `toml:"artifacts_dir"`
+	// Delete artifacts older than this many days, at boot and daily.
+	// Age is the file's last modification; declarations are write-once.
+	// 0 keeps everything forever.
+	ArtifactRetentionDays int `toml:"artifact_retention_days"`
 	// agentmemory health probe behind the composer's memory chip.
 	// Defaults to localhost:3111; the AGENTMEMORY_URL env var wins.
 	MemoryURL string `toml:"memory_url"`
@@ -82,6 +86,8 @@ func Defaults() Config {
 		EnforceToken: true,
 		AutoUpdate:   true,
 		Driver:       "hc",
+
+		ArtifactRetentionDays: 30,
 	}
 }
 

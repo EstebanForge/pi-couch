@@ -29,7 +29,7 @@ Submitting input to a Session while its agent is running. Pi queues it by its ow
 _Avoid_: interrupt, injection
 
 **Artifact**:
-A visual deliverable the agent declares through the `artifact` tool: a markdown page, a self-contained html page, or a set of images. The declaration lives in the Session file; the bytes live in the artifacts dir, one folder per session. The panel and the transcript chips are views over the same records.
+A visual deliverable the agent declares through the `artifact` tool: a markdown page, a self-contained html page, a set of images, or a link. The declaration lives in the Session file; the bytes live in the artifacts dir, one folder per session (link artifacts carry no bytes). The panel and the transcript chips are views over the same records; links open in the device browser, and a retention sweep prunes stale artifacts folders.
 _Avoid_: attachment, output, deliverable, file
 
 **Driver**:

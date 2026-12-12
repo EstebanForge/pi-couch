@@ -163,11 +163,12 @@ export type SessionPreview = {
 // carries the declaration, bytes live in the server's artifacts dir.
 export type Artifact = {
 	seq: number;
-	kind: "markdown" | "html" | "images";
+	kind: "markdown" | "html" | "images" | "url";
 	title: string;
 	time?: number;
 	content?: string;
 	refs?: string[];
+	url?: string;
 };
 
 export type ArtifactsResponse = { artifacts: Artifact[] };

@@ -3,6 +3,7 @@ package pi
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,16 +16,31 @@ import (
 // stored there and is dropped.
 type Artifact struct {
 	Seq     int      `json:"seq"`
-	Kind    string   `json:"kind"` // markdown, html, images
+	Kind    string   `json:"kind"` // markdown, html, images, url
 	Title   string   `json:"title"`
 	Time    int64    `json:"time,omitempty"`
 	Content string   `json:"content,omitempty"` // markdown body, inline
 	Refs    []string `json:"refs,omitempty"`    // file names in the artifacts dir
+	URL     string   `json:"url,omitempty"`     // absolute address, kind=url only
 }
 
 // artifactKinds gates which tool calls count as artifacts; anything
 // else in the transcript is not our contract.
-var artifactKinds = map[string]bool{"markdown": true, "html": true, "images": true}
+var artifactKinds = map[string]bool{"markdown": true, "html": true, "images": true, "url": true}
+
+// maxArtifactURL mirrors common link-length ceilings; a longer string
+// was never a real address the panel could open.
+const maxArtifactURL = 2048
+
+// artifactURLValid: kind=url opens on the viewing device, so only
+// absolute http(s) addresses with a host count.
+func artifactURLValid(u string) bool {
+	if u == "" || len(u) > maxArtifactURL {
+		return false
+	}
+	parsed, err := url.Parse(u)
+	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
+}
 
 // ArtifactRefSafe: extension-generated names are [A-Za-z0-9._-] only;
 // a ref outside that set (slash, ..) never came from the extension.
@@ -123,8 +139,12 @@ func (ix *Index) Artifacts(key string) ([]Artifact, error) {
 						Title   string `json:"title"`
 						Kind    string `json:"kind"`
 						Content string `json:"content"`
+						URL     string `json:"url"`
 					}
 					if json.Unmarshal(b.Arguments, &args) != nil || !artifactKinds[args.Kind] || args.Title == "" {
+						continue
+					}
+					if args.Kind == "url" && !artifactURLValid(args.URL) {
 						continue
 					}
 					art := Artifact{
@@ -135,6 +155,9 @@ func (ix *Index) Artifacts(key string) ([]Artifact, error) {
 					}
 					if args.Kind == "markdown" {
 						art.Content = args.Content
+					}
+					if args.Kind == "url" {
+						art.URL = args.URL
 					}
 					arts = append(arts, art)
 					callIDs = append(callIDs, b.ID)

@@ -49,10 +49,11 @@ interface ExtensionAPI {
 
 interface ArtifactParams {
 	title: string;
-	kind: "markdown" | "html" | "images";
+	kind: "markdown" | "html" | "images" | "url";
 	content?: string;
 	file?: string;
 	files?: string[];
+	url?: string;
 }
 
 // Must match the server's artifacts_dir default (internal/config).
@@ -179,16 +180,19 @@ export default function couchPiArtifacts(pi: ExtensionAPI) {
 		name: "artifact",
 		label: "Artifact",
 		description:
-			"Present a visual deliverable to the Pi Couch side panel. Three kinds: " +
+			"Present a visual deliverable to the Pi Couch side panel. Four kinds: " +
 			'markdown (rich text page: pass the full markdown body as "content"), ' +
 			'html (a self-contained page: write the file first with your file tools, then pass its path as "file"; ' +
 			"inline every style and script, images as data URIs, diagrams as inline SVG, no network references), " +
-			'images (pass one or more screenshot paths as "files"; they display as a slideshow).',
+			'images (pass one or more screenshot paths as "files"; they display as a slideshow), ' +
+			'url (pass an https address as "url"; it opens in the viewer\'s own browser, so it must be reachable from ' +
+			"the phone or tablet \u2014 a public or tailnet address, never a loopback-only URL).",
 		promptSnippet:
-			"Declare finished visual deliverables (pages, plans, dashboards, screenshots) with the artifact tool",
+			"Declare finished visual deliverables (pages, plans, dashboards, screenshots, links) with the artifact tool",
 		promptGuidelines: [
-			"Use the artifact tool when the user asks for a page, dashboard, plan, diagram or screenshots to review, once the deliverable is ready: kind=markdown with the markdown body, kind=html with the path of a self-contained html file you wrote, or kind=images with the screenshot file paths.",
+			"Use the artifact tool when the user asks for a page, dashboard, plan, diagram, screenshots or a link to review, once the deliverable is ready: kind=markdown with the markdown body, kind=html with the path of a self-contained html file you wrote, kind=images with the screenshot file paths, or kind=url with an address reachable from the viewing device (public or tailnet; loopback URLs are unreachable from the phone).",
 			"HTML artifacts must be self-contained: inline every style, script and image (data URIs), draw diagrams as inline SVG, and never reference network resources.",
+			"Honesty: label invented or example data as Sample Data and estimates as Estimates in markdown and html artifacts; never present invented numbers as measured results.",
 		],
 		parameters: {
 			type: "object",
@@ -197,7 +201,7 @@ export default function couchPiArtifacts(pi: ExtensionAPI) {
 					type: "string",
 					description: "Short human name shown in the panel list",
 				},
-				kind: { type: "string", enum: ["markdown", "html", "images"] },
+				kind: { type: "string", enum: ["markdown", "html", "images", "url"] },
 				content: {
 					type: "string",
 					description: "markdown body; required for kind=markdown",
@@ -212,6 +216,12 @@ export default function couchPiArtifacts(pi: ExtensionAPI) {
 					items: { type: "string" },
 					description: "screenshot paths; required for kind=images",
 				},
+				url: {
+					type: "string",
+					description:
+						"https URL reachable from the phone or tablet; required for kind=url",
+					maxLength: 2048,
+				},
 			},
 			required: ["title", "kind"],
 		},
@@ -224,6 +234,15 @@ export default function couchPiArtifacts(pi: ExtensionAPI) {
 				switch (p.kind) {
 					case "markdown": {
 						if (!p.content) return reply(false, undefined, "missing_content");
+						return reply(true);
+					}
+					case "url": {
+						// the panel opens this on the viewing device, so only
+						// absolute http(s) addresses qualify; no bytes are stored
+						const u = (p.url ?? "").trim();
+						if (u.length > 2048 || !/^https?:\/\/\S+$/.test(u)) {
+							return reply(false, undefined, "bad_url");
+						}
 						return reply(true);
 					}
 					case "html": {

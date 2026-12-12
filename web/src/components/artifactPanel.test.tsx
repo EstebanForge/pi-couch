@@ -134,3 +134,31 @@ describe("ArtifactPanel shell", () => {
 		expect(consumeFocus(null, { seq: 6, n: 3 }, 1)).toBeNull();
 	});
 });
+
+describe("ArtifactPanel url kind", () => {
+	const arts: Artifact[] = [
+		{ seq: 20, kind: "url", title: "Deploy preview", url: "https://preview.example.com/report" },
+		{ seq: 21, kind: "markdown", title: "Plan", content: "# Plan" },
+	];
+
+	it("renders the row as an external anchor carrying the address and host", () => {
+		const html = flat(
+			renderToString(
+				<ArtifactPanel sessionKey="s1" arts={arts} onRetry={() => {}} onClose={() => {}} />,
+			),
+		);
+		expect(html).toContain('href="https://preview.example.com/report"');
+		expect(html).toContain('target="_blank"');
+		expect(html).toContain('rel="noopener noreferrer"');
+		expect(html).toContain("preview.example.com");
+	});
+
+	it("the Links filter chip exists", () => {
+		const html = flat(
+			renderToString(
+				<ArtifactPanel sessionKey="s1" arts={arts} onRetry={() => {}} onClose={() => {}} />,
+			),
+		);
+		expect(html).toContain("Links");
+	});
+});

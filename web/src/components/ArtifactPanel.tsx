@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { type Artifact, artifactFileUrl } from "../api";
 import { type ArtifactFilter, filterByKind } from "../artifacts";
-import { FaChevronLeft, FaChevronRight, FaFileCode, FaFileLines, FaImages, FaXmark } from "./fa";
+import {
+	FaChevronLeft,
+	FaChevronRight,
+	FaFileCode,
+	FaFileLines,
+	FaImages,
+	FaLinkSimple,
+	FaXmark,
+} from "./fa";
 import { Markdown } from "./Markdown";
 import { Spinner } from "./Spinner";
 
@@ -15,11 +23,29 @@ function KindIcon({ kind }: { kind: Artifact["kind"] }) {
 	const cls = "shrink-0 text-base-content/50";
 	if (kind === "images") return <FaImages size={18} className={cls} />;
 	if (kind === "html") return <FaFileCode size={18} className={cls} />;
+	if (kind === "url") return <FaLinkSimple size={18} className={cls} />;
 	return <FaFileLines size={18} className={cls} />;
 }
 
 function kindLabel(kind: Artifact["kind"]): string {
-	return kind === "markdown" ? "Page" : kind === "html" ? "HTML" : "Images";
+	return kind === "markdown"
+		? "Page"
+		: kind === "html"
+			? "HTML"
+			: kind === "images"
+				? "Images"
+				: "Link";
+}
+
+// The host is the part of a link artifact worth reading at a glance;
+// the full address lives in the anchor href.
+export function urlHost(u?: string): string {
+	if (!u) return "Link";
+	try {
+		return new URL(u).hostname;
+	} catch {
+		return "Link";
+	}
 }
 
 function fmtTime(ms?: number): string {
@@ -139,7 +165,7 @@ export function ArtifactPanel({
 					className="flex gap-1.5 overflow-x-auto border-b border-base-content/6 px-3 py-1.5"
 					style={{ scrollbarWidth: "none" }}
 				>
-					{(["all", "images", "markdown", "html"] as const).map((f) => (
+					{(["all", "images", "markdown", "html", "url"] as const).map((f) => (
 						<button
 							key={f}
 							type="button"
@@ -150,7 +176,15 @@ export function ArtifactPanel({
 							}`}
 							onClick={() => setFilter(f)}
 						>
-							{f === "all" ? "All" : f === "markdown" ? "Pages" : f === "html" ? "HTML" : "Images"}
+							{f === "all"
+								? "All"
+								: f === "markdown"
+									? "Pages"
+									: f === "html"
+										? "HTML"
+										: f === "images"
+											? "Images"
+											: "Links"}
 						</button>
 					))}
 				</div>
@@ -168,27 +202,48 @@ export function ArtifactPanel({
 						</div>
 					) : (
 						<ul>
-							{list.map((a) => (
-								<li key={a.seq}>
-									<button
-										type="button"
-										onClick={() => setView({ s: "artifact", art: a, slide: 0 })}
-										className="press-scale flex min-h-14 w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-base-200/60"
-									>
+							{list.map((a) => {
+								const row = (
+									<>
 										<KindIcon kind={a.kind} />
 										<span className="flex min-w-0 flex-1 flex-col">
 											<span className="truncate text-[14.5px] font-medium text-base-content">
 												{a.title}
 											</span>
 											<span className="text-[11.5px] text-muted">
-												{kindLabel(a.kind)}
+												{a.kind === "url" ? urlHost(a.url) : kindLabel(a.kind)}
 												{a.refs && a.refs.length > 1 ? ` · ${a.refs.length}` : ""}
 												{a.time ? ` · ${fmtTime(a.time)}` : ""}
 											</span>
 										</span>
-									</button>
-								</li>
-							))}
+									</>
+								);
+								// links leave the panel: the viewing device's browser
+								// owns the tab, sandbox and session
+								return (
+									<li key={a.seq}>
+										{a.kind === "url" ? (
+											<a
+												href={a.url}
+												target="_blank"
+												rel="noopener noreferrer"
+												aria-label={`Open ${a.title} in your browser`}
+												className="press-scale flex min-h-14 w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-base-200/60"
+											>
+												{row}
+											</a>
+										) : (
+											<button
+												type="button"
+												onClick={() => setView({ s: "artifact", art: a, slide: 0 })}
+												className="press-scale flex min-h-14 w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-base-200/60"
+											>
+												{row}
+											</button>
+										)}
+									</li>
+								);
+							})}
 						</ul>
 					)}
 				</div>

@@ -243,10 +243,46 @@ test("live arrival: the result append completes the record and the viewer fills"
 	await eventually(
 		() =>
 			page.evaluate(
-				"document.querySelector('iframe[title=\"Late page\"]')?.src.includes('/artifacts/14/file/late-page.html')",
+				"document.querySelector('iframe[title=\"Late page\"]')?.src.includes('/artifacts/15/file/late-page.html')",
 			),
 		"late artifact viewer with the stored ref",
 	);
 	await page.screenshot(artifacts, "06-live-arrival");
 	await page.tap('button[aria-label="Close artifacts"]');
+});
+
+test("url artifacts render as browser links, never viewer entries", async () => {
+	fixture.reset();
+	await open("/sessions/demo");
+	await page.waitFor("document.querySelector('textarea')", "session composer");
+	await ensurePanelOpen();
+	// the list row is an external anchor carrying the declared address
+	await page.waitFor(
+		"document.querySelector('a[aria-label=\"Open Fixture link in your browser\"]')?.getAttribute('href') === 'https://fixture.example/preview'",
+		"url list row anchor",
+	);
+	const target = await page.evaluate(
+		"document.querySelector('a[aria-label=\"Open Fixture link in your browser\"]').target",
+	);
+	assert.ok(target === "_blank", `anchor target ${target}`);
+	// the transcript chip mirrors it
+	await page.waitFor(
+		"document.querySelector('a[aria-label=\"Open Fixture link\"]')?.getAttribute('href') === 'https://fixture.example/preview'",
+		"url transcript chip anchor",
+	);
+	// the Links filter narrows to the url record alone; scope the check
+	// to the panel, the transcript still renders the other chips
+	await page.tapText("Links", "button", false);
+	await eventually(
+		() =>
+			page.evaluate(
+				"(() => { const p = document.querySelector('[aria-label=\"Artifacts panel\"]'); const t = p ? p.innerText : ''; return t.includes('Fixture link'); })()",
+			),
+		"url row under the Links filter",
+	);
+	const narrowed = await page.evaluate(
+		"(() => { const p = document.querySelector('[aria-label=\"Artifacts panel\"]'); const t = p ? p.innerText : ''; return !t.includes('Fixture plan') && !t.includes('Fixture page'); })()",
+	);
+	assert.ok(narrowed, "Links filter keeps other kinds out");
+	await page.screenshot(artifacts, "07-url-artifact");
 });

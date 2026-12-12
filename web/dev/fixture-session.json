@@ -56,5 +56,10 @@
   "kind": "tool_call",
   "text": "{\"title\":\"Fixture page\",\"kind\":\"html\"}",
   "tool_name": "artifact"
+ },
+ {
+  "kind": "tool_call",
+  "text": "{\"title\":\"Fixture link\",\"kind\":\"url\",\"url\":\"https://fixture.example/preview\"}",
+  "tool_name": "artifact"
  }
 ]

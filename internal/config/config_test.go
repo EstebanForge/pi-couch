@@ -76,6 +76,28 @@ func TestTokenDefaultsEnforced(t *testing.T) {
 	}
 }
 
+func TestArtifactRetentionDefaultsAndExplicitZero(t *testing.T) {
+	if Defaults().ArtifactRetentionDays != 30 {
+		t.Fatal("artifact_retention_days must default 30")
+	}
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	if err := os.MkdirAll(filepath.Join(dir, "pi-couch"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "pi-couch", "config.toml")
+	if err := os.WriteFile(file, []byte("artifact_retention_days = 0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ArtifactRetentionDays != 0 {
+		t.Fatal("explicit artifact_retention_days = 0 must survive as keep-forever")
+	}
+}
+
 func TestAutoUpdateDefaultsOn(t *testing.T) {
 	if !Defaults().AutoUpdate {
 		t.Fatal("auto_update must default true")

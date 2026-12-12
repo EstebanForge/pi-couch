@@ -2,6 +2,10 @@
 
 Started 2026-10-09 as a plan and a domain glossary. It grew into the phone I drive my work through. Dates below are approximate; the git log holds the precise trail.
 
+## 2026-12-12
+
+- Artifacts gain a fourth kind: url. The agent declares a link and the phone opens it in the browser; list rows and transcript chips are external anchors, and loopback URLs are called out as unreachable from the viewing device. Markdown and html artifacts now carry prompt guidance to badge invented data as Sample Data and estimates as Estimates. The artifacts dir gains a retention sweep: entries older than artifact_retention_days (30 by default, 0 keeps everything) are deleted at boot and daily.
+
 ## 2026-12-09
 
 - macOS release binaries are Developer ID signed and notarized (identifier `xyz.actitud.pi-couch`), so Gatekeeper opens downloads with no right-click override. Release assets are zip archives now: `pi-couch-macos-universal.zip` (the Apple-notary-submitted artifact), versioned per-arch darwin zips, and unversioned linux zips. The Homebrew formula moved off bare-binary assets, and `just release` runs the whole pipeline on the dev machine.

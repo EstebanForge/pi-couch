@@ -109,7 +109,7 @@ func (a *app) apiArtifactFile(w http.ResponseWriter, r *http.Request) {
 		serveArtifact(w, r, ref, f, sniffed)
 		return
 	default:
-		// markdown has no stored bytes
+		// markdown and url have no stored bytes
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
