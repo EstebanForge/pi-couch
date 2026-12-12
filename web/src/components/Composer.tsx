@@ -713,32 +713,51 @@ export const Composer = memo(function Composer(props: {
 							{showThinking || "thinking"}
 						</button>
 						<div className="ml-auto" />
-						{micMode !== "none" && (
-							<button
-								type="button"
-								aria-label={micState === "rec" ? "Stop dictation" : "Start dictation"}
-								onClick={toggleMic}
-								className={`press-scale grid h-9 w-9 shrink-0 place-items-center rounded-full ${
-									micState === "rec"
-										? "animate-pulse text-error"
-										: "text-muted active:text-base-content"
-								}`}
-							>
-								{micState === "rec" ? <FaStop size={16} /> : <FaMicrophone size={18} />}
-							</button>
-						)}
 						<button
 							type="button"
-							aria-label="Send"
-							onClick={() => onSubmit()}
-							disabled={!canSend}
+							aria-label={
+								micState === "rec"
+									? "Stop dictation"
+									: micState === "busy"
+										? "Transcribing"
+										: hasText || micMode === "none"
+											? "Send"
+											: "Start dictation"
+							}
+							onClick={() => {
+								// Dictation states win over text: the finals land
+								// asynchronously, so sending mid-recording would
+								// drop the clip still in flight.
+								if (micState !== "off") {
+									toggleMic();
+									return;
+								}
+								if (hasText || micMode === "none") {
+									onSubmit();
+									return;
+								}
+								toggleMic();
+							}}
+							disabled={
+								micState === "busy" || (hasText && !canSend) || (!hasText && micMode === "none")
+							}
 							className={`press-scale grid h-10 w-10 shrink-0 place-items-center rounded-full text-[16px] transition-all ${
-								canSend
-									? "bg-primary text-primary-content shadow-[0_2px_10px_rgba(64,157,212,0.45)]"
-									: "bg-base-300/80 text-muted/60"
+								micState === "rec"
+									? "animate-pulse text-error"
+									: hasText && canSend
+										? "bg-primary text-primary-content shadow-[0_2px_10px_rgba(64,157,212,0.45)]"
+										: "bg-base-300/80 text-muted/60"
 							}`}
 						>
-							<FaPaperPlane size={17} />
+							{micState === "busy" ? (
+								<Spinner size={16} />
+							) : micState === "rec" ? (
+								<FaStop size={16} />
+							) : hasText || micMode === "none" ? (
+								<FaPaperPlane size={17} />
+							) : (
+								<FaMicrophone size={18} />
+							)}
 						</button>
 					</div>
 				</div>
