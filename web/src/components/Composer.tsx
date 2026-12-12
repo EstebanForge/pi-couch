@@ -105,6 +105,7 @@ export const Composer = memo(function Composer(props: {
 	const [micState, setMicState] = useState<"off" | "rec" | "busy">("off");
 	const micActive = useRef<{ stop: () => void | Promise<void> } | null>(null);
 	const micLevels = useRef<number[]>([]);
+	const micRecording = micMode === "server" && micState === "rec";
 	const quickCmds = useMemo(() => quickCommands(), []);
 
 	useEffect(() => {
@@ -637,32 +638,36 @@ export const Composer = memo(function Composer(props: {
 			{/* composer card */}
 			<div className="px-2 pt-1">
 				<div className="rounded-3xl border border-base-content/10 bg-base-200/90 p-2 shadow-top-surface backdrop-blur-md">
-					{micMode === "server" && micState === "rec" && <MicWave levels={micLevels} />}
-					<textarea
-						ref={ta}
-						value={text}
-						onChange={(e) => setText(e.target.value)}
-						onKeyDown={(e) => {
-							if (
-								e.key === "Enter" &&
-								!e.shiftKey &&
-								enterSends() &&
-								!e.nativeEvent.isComposing &&
-								e.keyCode !== 229
-							) {
-								e.preventDefault();
-								onSubmit();
-							}
-						}}
-						rows={1}
-						placeholder="Steer the agent…"
-						disabled={props.disabled}
-						autoCorrect="off"
-						autoCapitalize="off"
-						spellCheck={false}
-						enterKeyHint="send"
-						className="max-h-[50vh] min-h-[40px] w-full resize-none bg-transparent px-2.5 py-1.5 text-[16px] leading-relaxed outline-none"
-					/>
+					<div className="relative">
+						<textarea
+							ref={ta}
+							value={text}
+							onChange={(e) => setText(e.target.value)}
+							onKeyDown={(e) => {
+								if (
+									e.key === "Enter" &&
+									!e.shiftKey &&
+									enterSends() &&
+									!e.nativeEvent.isComposing &&
+									e.keyCode !== 229
+								) {
+									e.preventDefault();
+									onSubmit();
+								}
+							}}
+							rows={1}
+							placeholder="Steer the agent…"
+							disabled={props.disabled}
+							autoCorrect="off"
+							autoCapitalize="off"
+							spellCheck={false}
+							enterKeyHint="send"
+							className={`max-h-[50vh] min-h-[40px] w-full resize-none bg-transparent px-2.5 py-1.5 text-[16px] leading-relaxed outline-none transition-opacity ${
+								micRecording ? "opacity-0" : "opacity-100"
+							}`}
+						/>
+						{micRecording && <MicWave levels={micLevels} />}
+					</div>
 					<input
 						ref={fileInput}
 						type="file"

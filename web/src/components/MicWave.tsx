@@ -4,6 +4,8 @@ import { type RefObject, useEffect, useRef } from "react";
 // Bars mirror around the vertical center, drawn from RMS levels the
 // engine pushes into a shared ref about 20 times per second. Canvas
 // rather than DOM bars: one element, one rAF, no per-frame React work.
+// Sits absolutely over the textarea so the composer keeps its height;
+// bar height caps so a grown (long-draft) textarea still reads as a strip.
 export function MicWave({ levels }: { levels: RefObject<number[]> }) {
 	const canvas = useRef<HTMLCanvasElement>(null);
 	useEffect(() => {
@@ -25,12 +27,13 @@ export function MicWave({ levels }: { levels: RefObject<number[]> }) {
 				const step = 4 * dpr;
 				const count = Math.max(1, Math.floor(w / step));
 				const mid = h / 2;
+				const maxBar = Math.min(h - 4 * dpr, 40 * dpr);
 				ctx.fillStyle = "rgb(239 68 68)";
 				for (let i = 0; i < count; i++) {
 					// newest bars at the right edge, history sliding left
 					const idx = data.length - count + i;
 					const v = idx >= 0 ? Math.min(1, Math.sqrt(data[idx] * 8)) : 0.02;
-					const bh = Math.max(2 * dpr, v * (h - 4 * dpr));
+					const bh = Math.max(2 * dpr, v * maxBar);
 					ctx.fillRect(i * step, mid - bh / 2, barW, bh);
 				}
 			}
@@ -39,5 +42,11 @@ export function MicWave({ levels }: { levels: RefObject<number[]> }) {
 		raf = requestAnimationFrame(draw);
 		return () => cancelAnimationFrame(raf);
 	}, [levels]);
-	return <canvas ref={canvas} className="h-[26px] w-full" aria-hidden="true" />;
+	return (
+		<canvas
+			ref={canvas}
+			className="pointer-events-none absolute inset-0 h-full w-full"
+			aria-hidden="true"
+		/>
+	);
 }
