@@ -35,6 +35,7 @@ import {
 	FaHourglassHalf,
 	FaImages,
 	FaPencilAlt,
+	FaProjector,
 	FaXmark,
 } from "../components/fa";
 import { useLongPress } from "../components/longPress";
@@ -1375,7 +1376,7 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 								: "bg-base-300/40 text-base-content active:bg-base-300"
 						}`}
 					>
-						<FaImages size={17} />
+						<FaProjector size={17} />
 					</button>
 					<button
 						type="button"
