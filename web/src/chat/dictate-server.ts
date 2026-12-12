@@ -37,15 +37,21 @@ export async function startServerDictation(cb: {
 	}
 
 	const ctx = new AudioContext();
+	const rate = ctx.sampleRate;
 	let worklet: AudioWorkletNode | null = null;
 	const chunks: Float32Array[] = [];
 	try {
 		const url = new URL("./pcm-worklet.js", import.meta.url);
 		await ctx.audioWorklet.addModule(url);
+		await ctx.resume();
 		const src = ctx.createMediaStreamSource(stream);
 		worklet = new AudioWorkletNode(ctx, "pcm-tap");
 		worklet.port.onmessage = (e) => chunks.push(e.data as Float32Array);
 		src.connect(worklet);
+		// The render graph only pulls nodes with a path to the destination;
+		// an unconnected worklet never runs its process(). The processor
+		// never writes its outputs, so this pipe emits silence, not echo.
+		worklet.connect(ctx.destination);
 	} catch {
 		void ctx.close();
 		for (const t of stream.getTracks()) t.stop();
@@ -73,7 +79,7 @@ export async function startServerDictation(cb: {
 			}
 			try {
 				const mono = mergeChunks(native);
-				const pcm = await resampleTo16k(mono, ctx.sampleRate);
+				const pcm = await resampleTo16k(mono, rate);
 				const wav = audioWav(pcm, 16000);
 				const res = await fetch("/api/dictate", {
 					method: "POST",
