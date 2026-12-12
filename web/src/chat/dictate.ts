@@ -69,7 +69,7 @@ const SILENCE_MS = 15_000; // long enough for a permission prompt
 export function startDictation(cb: {
 	onFinal: (text: string) => void;
 	onEnd: () => void;
-	onError: () => void;
+	onError: (reason: string) => void;
 }): Dictation | null {
 	const native = nativeBridge();
 	if (native) return startNative(native, cb);
@@ -81,7 +81,7 @@ export function startDictation(cb: {
 
 function startNative(
 	bridge: NativeBridge,
-	cb: { onFinal: (text: string) => void; onEnd: () => void; onError: () => void },
+	cb: { onFinal: (text: string) => void; onEnd: () => void; onError: (reason: string) => void },
 ): Dictation | null {
 	let alive = true;
 	const uninstall = () => {
@@ -95,7 +95,7 @@ function startNative(
 			if (!alive) return;
 			alive = false;
 			uninstall();
-			cb.onError();
+			cb.onError("native recognizer");
 		},
 		onEnd: () => {
 			if (!alive) return;
@@ -110,7 +110,7 @@ function startNative(
 	} catch {
 		alive = false;
 		uninstall();
-		cb.onError();
+		cb.onError("bridge start failed");
 		return null;
 	}
 	return {
@@ -129,7 +129,7 @@ function startNative(
 
 function startWeb(
 	Ctor: RecognitionCtor,
-	cb: { onFinal: (text: string) => void; onEnd: () => void; onError: () => void },
+	cb: { onFinal: (text: string) => void; onEnd: () => void; onError: (reason: string) => void },
 ): Dictation | null {
 	const rec = new Ctor();
 	rec.lang = typeof navigator !== "undefined" && navigator.language ? navigator.language : "en";
@@ -151,7 +151,7 @@ function startWeb(
 		} catch {
 			// already dead
 		}
-		cb.onError();
+		cb.onError("no audio picked up");
 	}, SILENCE_MS);
 	rec.onresult = (e) => {
 		for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -165,10 +165,10 @@ function startWeb(
 			}
 		}
 	};
-	rec.onerror = () => {
+	rec.onerror = (e) => {
 		if (!alive) return;
 		finish();
-		cb.onError();
+		cb.onError(`recognizer ${e.error ?? "error"}`);
 	};
 	rec.onend = () => {
 		if (!alive) return;
@@ -179,7 +179,7 @@ function startWeb(
 		rec.start();
 	} catch {
 		clearTimeout(watchdog);
-		cb.onError();
+		cb.onError("recognizer start failed");
 		return null;
 	}
 	return {

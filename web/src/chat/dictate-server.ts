@@ -25,14 +25,15 @@ export type ServerDictation = { stop: () => Promise<void> };
 export async function startServerDictation(cb: {
 	onFinal: (text: string) => void;
 	onEnd: () => void;
-	onError: () => void;
+	onError: (reason: string) => void;
 }): Promise<ServerDictation | null> {
 	let stream: MediaStream;
 	try {
 		stream = await navigator.mediaDevices.getUserMedia({
 			audio: { channelCount: 1, echoCancellation: true },
 		});
-	} catch {
+	} catch (e) {
+		cb.onError(`microphone unavailable (${e instanceof DOMException ? e.name : "error"})`);
 		return null;
 	}
 
@@ -52,9 +53,10 @@ export async function startServerDictation(cb: {
 		// an unconnected worklet never runs its process(). The processor
 		// never writes its outputs, so this pipe emits silence, not echo.
 		worklet.connect(ctx.destination);
-	} catch {
+	} catch (e) {
 		void ctx.close();
 		for (const t of stream.getTracks()) t.stop();
+		cb.onError(`audio pipeline failed (${e instanceof Error ? e.message.slice(0, 60) : "error"})`);
 		return null;
 	}
 
@@ -74,29 +76,42 @@ export async function startServerDictation(cb: {
 			const native = chunks.map((c) => c);
 			await ctx.close();
 			if (native.length === 0) {
-				cb.onError();
+				cb.onError("no audio captured");
 				return;
 			}
 			try {
 				const mono = mergeChunks(native);
 				const pcm = await resampleTo16k(mono, rate);
 				const wav = audioWav(pcm, 16000);
-				const res = await fetch("/api/dictate", {
-					method: "POST",
-					headers: { "Content-Type": "audio/wav" },
-					body: wav,
-				});
-				if (!res.ok) throw new Error(String(res.status));
-				const out = (await res.json()) as { text?: string };
-				const text = (out.text ?? "").trim();
+				let res: Response;
+				try {
+					res = await fetch("/api/dictate", {
+						method: "POST",
+						headers: { "Content-Type": "audio/wav" },
+						body: wav,
+					});
+				} catch {
+					cb.onError("server unreachable");
+					return;
+				}
+				if (!res.ok) {
+					cb.onError(`server error ${res.status}`);
+					return;
+				}
+				const out = (await res.json().catch(() => null)) as { text?: string } | null;
+				if (!out || typeof out.text !== "string") {
+					cb.onError("bad server response");
+					return;
+				}
+				const text = out.text.trim();
 				if (text.length === 0) {
-					cb.onError();
+					cb.onError("no speech recognized");
 					return;
 				}
 				cb.onFinal(text);
 				cb.onEnd();
 			} catch {
-				cb.onError();
+				cb.onError("audio processing failed");
 			}
 		},
 	};

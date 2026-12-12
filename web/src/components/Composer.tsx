@@ -117,8 +117,8 @@ export const Composer = memo(function Composer(props: {
 		};
 	}, []);
 
-	const micFail = () => {
-		setNotice("Dictation failed.");
+	const micFail = (reason: string) => {
+		setNotice(`Dictation failed: ${reason}.`);
 		setMicState("off");
 		micActive.current = null;
 	};
@@ -150,10 +150,7 @@ export const Composer = memo(function Composer(props: {
 						}),
 					);
 		void start.then((d) => {
-			if (!d) {
-				micFail();
-				return;
-			}
+			if (!d) return; // engine already reported the reason
 			micActive.current = d;
 			setMicState("rec");
 		});
