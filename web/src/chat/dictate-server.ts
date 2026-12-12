@@ -22,11 +22,40 @@ export async function probeServerDictation(): Promise<boolean> {
 
 export type ServerDictation = { stop: () => Promise<void> };
 
+// Recording state chirps. Own AudioContext, created lazily: the capture
+// context closes with the recording, and these must survive it. Cues are
+// decoration - any failure here must never block dictation.
+let cueCtx: AudioContext | null = null;
+function playCue(dir: "up" | "down") {
+	try {
+		cueCtx ??= new AudioContext();
+		if (cueCtx.state === "suspended") void cueCtx.resume();
+		const t0 = cueCtx.currentTime;
+		const dur = dir === "up" ? 0.1 : 0.14;
+		const osc = cueCtx.createOscillator();
+		const gain = cueCtx.createGain();
+		osc.type = "sine";
+		osc.frequency.setValueAtTime(dir === "up" ? 523 : 784, t0);
+		osc.frequency.exponentialRampToValueAtTime(dir === "up" ? 784 : 392, t0 + dur);
+		gain.gain.setValueAtTime(0.0001, t0);
+		gain.gain.exponentialRampToValueAtTime(0.07, t0 + 0.015);
+		gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+		osc.connect(gain).connect(cueCtx.destination);
+		osc.start(t0);
+		osc.stop(t0 + dur + 0.02);
+	} catch {
+		// decoration only
+	}
+}
+
 export async function startServerDictation(cb: {
 	onFinal: (text: string) => void;
 	onEnd: () => void;
 	onError: (reason: string) => void;
 }): Promise<ServerDictation | null> {
+	// Before the first await: inside the tap gesture, so the context is
+	// allowed to run on iOS where post-await activation may lapse.
+	playCue("up");
 	let stream: MediaStream;
 	try {
 		stream = await navigator.mediaDevices.getUserMedia({
@@ -71,6 +100,7 @@ export async function startServerDictation(cb: {
 		stop: async () => {
 			if (!alive) return;
 			alive = false;
+			playCue("down");
 			clearTimeout(cap);
 			worklet?.port.close();
 			worklet?.disconnect();
