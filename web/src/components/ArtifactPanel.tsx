@@ -322,14 +322,14 @@ export function ArtifactViewer({
 				</button>
 			</div>
 			{refs.length > 1 && (
-				<div className="flex h-12 shrink-0 items-center justify-center gap-2 text-[13px] text-white/90">
+				<div className="flex h-14 shrink-0 items-center justify-center gap-2 text-[13px] text-white/90">
 					<button
 						type="button"
 						aria-label="Previous screenshot"
 						onClick={() => onSlide(slidePrev(idx, refs.length))}
-						className="press-scale flex size-11 items-center justify-center rounded-xl active:bg-white/10"
+						className="press-scale flex size-12 items-center justify-center rounded-xl active:bg-white/10"
 					>
-						<FaChevronLeft size={16} />
+						<FaChevronLeft size={20} />
 					</button>
 					<span aria-live="polite" className="min-w-10 text-center tabular-nums">
 						{idx + 1} / {refs.length}
@@ -338,9 +338,9 @@ export function ArtifactViewer({
 						type="button"
 						aria-label="Next screenshot"
 						onClick={() => onSlide(slideNext(idx, refs.length))}
-						className="press-scale flex size-11 items-center justify-center rounded-xl active:bg-white/10"
+						className="press-scale flex size-12 items-center justify-center rounded-xl active:bg-white/10"
 					>
-						<FaChevronRight size={16} />
+						<FaChevronRight size={20} />
 					</button>
 				</div>
 			)}

@@ -101,7 +101,7 @@ export function Lightbox({ src, onClose }: { src: string; onClose: () => void })
 		>
 			<img
 				src={src}
-				alt="image enlarged"
+				alt="Enlarged view"
 				draggable={false}
 				className="max-h-full max-w-full select-none object-contain"
 				style={{ transform: `translate(${t.x}px, ${t.y}px) scale(${t.s})` }}
