@@ -1,8 +1,21 @@
 import assert from "node:assert/strict";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Artifact } from "../api";
 import { ArtifactPanel, ArtifactViewer, consumeFocus, slideNext, slidePrev } from "./ArtifactPanel";
+
+// ArtifactPanel now mounts useSheetBack, and nav.ts reads location and
+// registers popstate at import; renderToString runs in bare node, so
+// seed the browser globals nav.ts expects before its module body runs.
+vi.hoisted(() => {
+	const g = globalThis as Record<string, unknown>;
+	g.history ??= { state: null, replaceState() {}, pushState() {} };
+	g.window ??= {
+		location: { pathname: "/", search: "", hash: "" },
+		addEventListener() {},
+		removeEventListener() {},
+	};
+});
 
 const flat = (html: string) => html.replace(/<!--.*?-->/g, "");
 

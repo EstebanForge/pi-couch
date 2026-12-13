@@ -160,6 +160,40 @@ test("tablet slideshow steps through a multi-image artifact", async () => {
 	await panelBack();
 });
 
+// Pinch is a two-pointer gesture CDP cannot drive here; the +/− buttons
+// drive the same transform, so the zoom state machine is proven through
+// them (pinch itself ships unchanged from the chat viewer).
+test("tablet zooms an artifact image in the lightbox", async () => {
+	fixture.reset();
+	await open("/sessions/demo");
+	await page.waitFor("document.querySelector('textarea')", "session composer");
+	await ensurePanelOpen();
+	await page.tapText("Fixture shots", "button", false);
+	await page.waitFor(
+		"document.querySelector('img[alt^=\"Fixture shots\"]')",
+		"slideshow first slide",
+	);
+	await page.tap('button[aria-label="Zoom screenshot"]');
+	await page.waitFor("document.querySelector('[aria-label=\"Image viewer\"]')", "lightbox open");
+	const scale = () =>
+		page.evaluate(`(() => {
+			const img = document.querySelector('[aria-label="Image viewer"] img');
+			const m = img.style.transform.match(/scale\\(([-0-9.]+)\\)/);
+			return m ? parseFloat(m[1]) : 1;
+		})()`);
+	assert.equal(await scale(), 1, "lightbox opens at 1x");
+	await page.tap('button[aria-label="Zoom in"]');
+	await eventually(async () => (await scale()) > 1, "zoom in raises the scale");
+	await page.screenshot(artifacts, "05-tablet-image-zoom");
+	await page.tap('button[aria-label="Zoom out"]');
+	await eventually(async () => (await scale()) === 1, "zoom out resets to 1x");
+	await page.tap('button[aria-label="Close image"]');
+	await eventually(
+		async () => !(await page.evaluate("document.querySelector('[aria-label=\"Image viewer\"]')")),
+		"lightbox closed",
+	);
+});
+
 test("phone viewport opens the artifacts sheet instead of the split", async () => {
 	await setViewport(393, 873, true);
 	await open("/sessions/demo");

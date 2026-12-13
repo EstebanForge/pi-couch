@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type Artifact, artifactFileUrl } from "../api";
 import { type ArtifactFilter, filterByKind } from "../artifacts";
+import { useSheetBack } from "../nav";
 import {
 	FaChevronLeft,
 	FaChevronRight,
@@ -10,6 +11,7 @@ import {
 	FaLinkSimple,
 	FaXmark,
 } from "./fa";
+import { Lightbox } from "./Lightbox";
 import { Markdown } from "./Markdown";
 import { Spinner } from "./Spinner";
 
@@ -272,6 +274,8 @@ export function ArtifactViewer({
 	onSlide: (n: number) => void;
 }) {
 	const refs = art.refs ?? [];
+	const [zoomSrc, setZoomSrc] = useState<string | null>(null);
+	useSheetBack(!!zoomSrc, () => setZoomSrc(null));
 	if (art.kind === "markdown") {
 		return (
 			<div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
@@ -304,11 +308,18 @@ export function ArtifactViewer({
 	return (
 		<div className="flex min-h-0 flex-1 flex-col bg-black/80">
 			<div className="flex min-h-0 flex-1 items-center justify-center">
-				<img
-					src={src}
-					alt={`${art.title} (${idx + 1} of ${refs.length})`}
-					className="max-h-full max-w-full object-contain"
-				/>
+				<button
+					type="button"
+					aria-label="Zoom screenshot"
+					className="press-scale cursor-zoom-in"
+					onClick={() => setZoomSrc(src)}
+				>
+					<img
+						src={src}
+						alt={`${art.title} (${idx + 1} of ${refs.length})`}
+						className="max-h-full max-w-full object-contain"
+					/>
+				</button>
 			</div>
 			{refs.length > 1 && (
 				<div className="flex h-12 shrink-0 items-center justify-center gap-2 text-[13px] text-white/90">
@@ -333,6 +344,7 @@ export function ArtifactViewer({
 					</button>
 				</div>
 			)}
+			{zoomSrc && <Lightbox src={zoomSrc} onClose={() => setZoomSrc(null)} />}
 		</div>
 	);
 }
