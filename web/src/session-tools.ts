@@ -2,6 +2,9 @@
 // strip renders the strip placement; the overflow dialog renders the rest.
 // Order by use, not by who was added first (plan rule).
 
+import type { ComponentType } from "react";
+import { FaCodeCompare, FaFolder, FaTerminal } from "./components/fa";
+
 export type ToolId = "changes" | "files" | "terminal" | "search" | "stop" | "close";
 
 export type Tool = {
@@ -14,12 +17,31 @@ export type Tool = {
 	enabled?: (status: string) => boolean;
 	// tool screens hop sideways from the session screen
 	href?: (key: string) => string;
+	icon?: ComponentType<{ size?: number; className?: string }>;
 };
 
 export const TOOLS: Tool[] = [
-	{ id: "changes", label: "Changes", placement: "strip", href: (k) => `/sessions/${k}/changes` },
-	{ id: "files", label: "Files", placement: "strip", href: (k) => `/sessions/${k}/files` },
-	{ id: "terminal", label: "Terminal", placement: "strip", href: (k) => `/sessions/${k}/terminal` },
+	{
+		id: "changes",
+		label: "Changes",
+		placement: "strip",
+		href: (k) => `/sessions/${k}/changes`,
+		icon: FaCodeCompare,
+	},
+	{
+		id: "files",
+		label: "Files",
+		placement: "strip",
+		href: (k) => `/sessions/${k}/files`,
+		icon: FaFolder,
+	},
+	{
+		id: "terminal",
+		label: "Terminal",
+		placement: "strip",
+		href: (k) => `/sessions/${k}/terminal`,
+		icon: FaTerminal,
+	},
 	{ id: "search", label: "Search", placement: "overflow" },
 	// Ctrl-C on an idle pi prompt can exit pi, so stop is working/blocked only.
 	{

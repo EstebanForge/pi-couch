@@ -432,7 +432,7 @@ test("quick agent without a saved path picks the folder inline", async () => {
 test("files browser lists a non-repo folder and previews a file", async () => {
 	fixture.reset();
 	await openSession();
-	await page.tapText("Files");
+	await page.tap('button[aria-label="Files"]');
 	await page.waitFor("document.body.innerText.includes('note.txt')", "cwd file listed");
 	await sleep(500); // let the screen slide settle, or the touch lands mid-transition
 	await page.tapText("sub", "button");
@@ -448,7 +448,7 @@ test("changes picker picks a repo and shows files and history", async () => {
 	fixture.reset();
 	await openSession();
 	await page.evaluate("localStorage.removeItem('pi-couch-repo:demo')");
-	await page.tapText("Changes");
+	await page.tap('button[aria-label="Changes"]');
 	await page.waitFor("document.body.innerText.includes('Pick a repository')", "repo picker");
 	await sleep(500); // let the screen slide settle, or the touch lands mid-transition
 	await page.tapText("beta", "button", false);

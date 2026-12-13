@@ -1367,19 +1367,23 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 					className="flex gap-1.5 overflow-x-auto border-b border-base-content/6 bg-base-200/50 px-2.5 py-1.5 backdrop-blur-sm"
 					style={{ scrollbarWidth: "none" }}
 				>
-					{TOOLS.filter((t) => t.placement === "strip").map((t) => (
-						<button
-							key={t.id}
-							type="button"
-							disabled={t.disabled}
-							className={`press-scale min-h-[36px] shrink-0 rounded-xl bg-base-300/40 px-3.5 text-[13px] font-medium text-base-content transition-all active:bg-base-300`}
-							onClick={() => {
-								if (t.href) navigate(t.href(sessionKey), { dir: "side" });
-							}}
-						>
-							{t.label}
-						</button>
-					))}
+					{TOOLS.filter((t) => t.placement === "strip").map((t) => {
+						const Icon = t.icon;
+						return (
+							<button
+								key={t.id}
+								type="button"
+								disabled={t.disabled}
+								aria-label={t.label}
+								className="press-scale grid min-h-[36px] w-11 shrink-0 place-items-center rounded-xl bg-base-300/40 text-base-content transition-all active:bg-base-300"
+								onClick={() => {
+									if (t.href) navigate(t.href(sessionKey), { dir: "side" });
+								}}
+							>
+								{Icon && <Icon size={17} />}
+							</button>
+						);
+					})}
 					<button
 						type="button"
 						aria-label="Artifacts"
