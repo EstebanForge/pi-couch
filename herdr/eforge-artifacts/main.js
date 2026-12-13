@@ -1,9 +1,10 @@
 // Artifacts: what agents published with herdr-artifact, and their comment threads. A library and an
 // inbox; the artifact itself is rendered and pinned in the browser review page (Review live).
-// props: { id } opens one artifact, { demo: true } shows made-up data (demo.js).
+// A panel mod: the layout stacks it beside Files and Changes, the tab row toggles it (and keeps
+// the per-space panel choice); props: { id } opens one artifact, { demo: true } shows made-up data.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
-import { props, theme, agents, checking, closeOverlay, window as win } from "herdr";
+import { props, theme, agents, checking, window as win } from "herdr";
 import * as A from "./artifacts.js";
 import * as Demo from "./demo.js";
 
@@ -204,23 +205,23 @@ export default class Artifacts extends View {
         "A page on a dev server: herdr-artifact publish --url http://localhost:5173/page. The agent's manual: herdr-artifact --skill"]);
     } else if (!rows.length) body = div().text_size(12).text_color(t.muted).child("Nothing here. Try All.");
     else body = v_flex().gap(8).children(rows.map(row));
-    const overlay = (props() ?? {}).overlay;
+    const narrow = this.size.width < 500;
+    const pad = narrow ? 12 : 24;
     return v_flex().size_full()
-      .child(v_flex().flex_none().px(24).pt(22).pb(14).gap(14)
+      .child(v_flex().flex_none().px(pad).pt(narrow ? 12 : 22).pb(narrow ? 10 : 14).gap(10)
         .child(h_flex().items_center().gap(10)
           .child(v_flex().flex_1().min_w(0).gap(3)
-            .child(div().text_size(20).font_semibold().child("Artifacts"))
-            .child(div().text_size(12).text_color(t.muted).child(this.picked.length
+            .child(div().text_size(narrow ? 15 : 20).font_semibold().child("Artifacts"))
+            .child(div().text_size(12).text_color(t.muted).truncate().child(this.picked.length
               ? `${this.picked.length} selected`
-              : "What your agents published for review. Tick several to review them side by side.")))
+              : "What your agents published for review.")))
           .when(this.picked.length > 0, (el) => el
             .child(this.button(t, "pick-clear", "Clear", (cx) => { this.picked = []; cx.notify(); }))
-            .child(this.button(t, "pick-review", this.picked.length > 1 ? `Review ${this.picked.length} side by side` : "Review live",
-              (cx) => this.review(this.picked, cx), { primary: true })))
-          .when(Boolean(overlay), (el) => el.child(this.button(t, "close", "Close", () => closeOverlay(overlay)))))
-        .child(h_flex().gap(8).flex_wrap().children(A.FILTERS.map(chip))))
+            .child(this.button(t, "pick-review", this.picked.length > 1 ? `Review ${this.picked.length}` : "Review live",
+              (cx) => this.review(this.picked, cx), { primary: true }))))
+        .child(h_flex().gap(6).flex_wrap().children(A.FILTERS.map(chip))))
       .children([this.banner(t)].filter(Boolean))
-      .child(div().id("rows").flex_1().min_h(0).overflow_y_scrollbar().child(div().px(24).pt(4).pb(24).child(body)));
+      .child(div().id("rows").flex_1().min_h(0).overflow_y_scrollbar().child(div().px(pad).pt(4).pb(24).child(body)));
   }
 
   thread(t, c, canSend) {
@@ -268,7 +269,8 @@ export default class Artifacts extends View {
   artifact(t) {
     const v = A.artifactView(this.cur, this.demo ? Demo.agents() : agents());
     const wide = this.size.width >= 760;
-    const composer = v_flex().flex_none().p(12).gap(8).border_t_1().border_color(t.border).bg(t.chrome)
+    const narrow = this.size.width < 500;
+    const composer = v_flex().flex_none().p(narrow ? 10 : 12).gap(8).border_t_1().border_color(t.border).bg(t.chrome)
       .child(v_flex().p(9).gap(8).rounded(10).border_1().border_color(t.input).bg(t.background)
         .child(Textarea.new(this.draft).w_full().text_size(13).text_color(t.foreground))
         .child(h_flex().gap(6).items_center()
@@ -282,19 +284,30 @@ export default class Artifacts extends View {
       .when(!v.threads.length, (el) => el.child(div().text_size(12).text_color(t.dim)
         .child("No comments yet. Write one below, or use Review live to pin one on the page.")))
       .children(v.threads.map((c) => this.thread(t, c, v.canSend)));
-    return v_flex().size_full()
-      .child(h_flex().flex_none().h(56).px(14).gap(10).items_center().border_b_1().border_color(t.border).bg(t.chrome)
-        .child(this.button(t, "back", "‹ Artifacts", (cx) => this.back(cx)))
-        .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(h_flex().gap(8).items_center()
-            .child(div().min_w(0).truncate().text_size(14).font_semibold().child(v.title))
-            .child(this.pill(t, v.status, v.statusLabel)))
-          .child(div().truncate().text_size(11).text_color(t.dim).child(`${v.publisher} · ${v.source}`)))
+    const actions = narrow
+      ? h_flex().flex_none().px(14).pb(10).gap(6)
         .child(this.button(t, "review-live", "Review live", (cx) => this.review([v.id], cx), { primary: true }))
         .child(this.button(t, "request-changes", "Request changes",
           (cx) => this.act(cx, "Saving", () => A.cli(A.commands.status(v.id, "changes_requested")).then(() => null))))
         .child(this.button(t, "approve", "Approve",
-          (cx) => this.act(cx, "Saving", () => A.cli(A.commands.status(v.id, "approved")).then(() => null)))))
+          (cx) => this.act(cx, "Saving", () => A.cli(A.commands.status(v.id, "approved")).then(() => null))))
+      : null;
+    return v_flex().size_full()
+      .child(v_flex().flex_none().gap(0).border_b_1().border_color(t.border).bg(t.chrome)
+        .child(h_flex().flex_none().h(narrow ? 46 : 56).px(14).gap(10).items_center()
+          .child(this.button(t, "back", narrow ? "‹" : "‹ Artifacts", (cx) => this.back(cx)))
+          .child(v_flex().flex_1().min_w(0).gap(2)
+            .child(h_flex().gap(8).items_center()
+              .child(div().min_w(0).truncate().text_size(14).font_semibold().child(v.title))
+              .child(this.pill(t, v.status, v.statusLabel)))
+            .child(div().truncate().text_size(11).text_color(t.dim).child(`${v.publisher} · ${v.source}`)))
+          .when(!narrow, (el) => el
+            .child(this.button(t, "review-live", "Review live", (cx) => this.review([v.id], cx), { primary: true }))
+            .child(this.button(t, "request-changes", "Request changes",
+              (cx) => this.act(cx, "Saving", () => A.cli(A.commands.status(v.id, "changes_requested")).then(() => null))))
+            .child(this.button(t, "approve", "Approve",
+              (cx) => this.act(cx, "Saving", () => A.cli(A.commands.status(v.id, "approved")).then(() => null))))))
+        .when(Boolean(actions), (el) => el.child(actions)))
       .when(Boolean(v.latest), (el) => el.child(h_flex().flex_none().px(16).py(8).gap(8).border_b_1().border_color(t.border).text_size(12)
         .child(div().flex_none().font_semibold().child(`v${v.latest.n}`))
         .child(div().flex_none().text_color(t.dim).child(v.latest.when))
