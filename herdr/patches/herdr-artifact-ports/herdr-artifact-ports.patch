@@ -1,0 +1,194 @@
+diff --git a/artifacts/cli/src/main.rs b/artifacts/cli/src/main.rs
+index 075862f..75a3fa7 100644
+--- a/artifacts/cli/src/main.rs
++++ b/artifacts/cli/src/main.rs
+@@ -118,11 +118,29 @@ enum Command {
+         #[arg(long)]
+         publisher: bool,
+     },
++    /// Delete approved artifacts that nobody touched for this many days.
++    Prune {
++        /// Only status approved is a candidate; ready and working survive no matter their age.
++        #[arg(long, default_value_t = 30)]
++        older_than: u32,
++        /// Without this flag, list what would go and change nothing.
++        #[arg(long)]
++        yes: bool,
++    },
+     /// Serve review pages for this computer's browser: the artifact rendered, with comments on it.
+     Serve {
+         /// 0 picks a free port.
+         #[arg(long, default_value_t = server::DEFAULT_PORT)]
+         port: u16,
++        /// 0 picks a free port. Pin it (7502, say) so a local port forward can carry it to
++        /// another machine; the review page embeds it and its guard checks the Host port.
++        #[arg(long, default_value_t = 0)]
++        content_port: u16,
++        /// Base for the per-upstream proxy ports that serve --url artifacts: each upstream gets
++        /// base + (its hash % 16), so the ports are stable across restarts and can be forwarded.
++        /// 0 picks free ports.
++        #[arg(long, default_value_t = 0)]
++        proxy_base_port: u16,
+         /// Also answer on this name of this computer (its tailnet name, say), for reviewing from another
+         /// device on a private network. Anyone who can reach it can send comments to your agents.
+         #[arg(long, value_name = "NAME")]
+@@ -165,6 +183,7 @@ fn run(command: Command, json: bool) -> Result<Out, String> {
+             (None, None) => Err("give a file or --url".into()),
+         },
+         Command::List { status } => ops::list(&store, status),
++        Command::Prune { older_than, yes } => ops::prune(&store, older_than, yes),
+         Command::Show { id } => ops::show(&store, &id.parse()?),
+         Command::Comment { id, body, version, pin, label, quote, line, author } => {
+             let anchor = match (pin, quote) {
+@@ -202,7 +221,9 @@ fn run(command: Command, json: bool) -> Result<Out, String> {
+             let to = terminal.map_or(Assignment::Publisher, Assignment::Terminal);
+             ops::assign(&store, &id.parse()?, to)
+         }
+-        Command::Serve { port, host } => server::serve(port, &host, json),
++        Command::Serve { port, content_port, proxy_base_port, host } => {
++            server::serve(port, content_port, proxy_base_port, &host, json)
++        }
+     }
+ }
+ 
+diff --git a/artifacts/cli/src/ops.rs b/artifacts/cli/src/ops.rs
+index 3e8059d..3e538aa 100644
+--- a/artifacts/cli/src/ops.rs
++++ b/artifacts/cli/src/ops.rs
+@@ -342,3 +342,29 @@ pub fn assign(store: &Store, id: &ArtifactId, to: Assignment) -> Result<Out, Str
+         json: json!({ "id": id, "recipient": recipient, "assigned_terminal": artifact.assigned_terminal }),
+     })
+ }
++
++/// Deletes approved artifacts whose `updated` timestamp fell behind the cutoff, `days` days ago.
++/// Timestamps are fixed-width UTC rfc3339, so a string compare orders them; without `yes`, it
++/// only lists the candidates. Ready and working artifacts survive no matter their age.
++pub fn prune(store: &Store, days: u32, yes: bool) -> Result<Out, String> {
++    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
++    let cutoff = crate::time::rfc3339(now.saturating_sub(u64::from(days) * 86_400));
++    let mut gone: Vec<String> = Vec::new();
++    for id in store.ids()? {
++        let artifact = store.artifact(&id)?;
++        if artifact.status != Status::Approved || artifact.updated.as_str() >= cutoff.as_str() {
++            continue;
++        }
++        if yes {
++            std::fs::remove_dir_all(store.dir(&id)).map_err(|e| format!("cannot delete {id}: {e}"))?;
++        }
++        gone.push(format!("{id} ({})", artifact.title));
++    }
++    let verb = if yes { "pruned" } else { "would prune" };
++    let text = if gone.is_empty() {
++        format!("nothing to prune (approved and older than {days} days)")
++    } else {
++        gone.iter().map(|line| format!("{verb} {line}")).collect::<Vec<_>>().join("\n")
++    };
++    Ok(Out { text, json: json!({ "pruned": gone }) })
++}
+diff --git a/artifacts/cli/src/proxy.rs b/artifacts/cli/src/proxy.rs
+index 61cbadb..adbef3a 100644
+--- a/artifacts/cli/src/proxy.rs
++++ b/artifacts/cli/src/proxy.rs
+@@ -36,12 +36,28 @@ pub struct Proxies {
+     running: Mutex<HashMap<Upstream, u16>>,
+ }
+ 
++use std::hash::{Hash, Hasher};
++
++const PROXY_SPAN: u16 = 16;
++
+ pub fn port_for(site: &Arc<Site>, upstream: &Upstream) -> Result<u16, String> {
+     let mut running = site.proxies.running.lock().map_err(|_| "the proxy table is poisoned")?;
+     if let Some(port) = running.get(upstream) {
+         return Ok(*port);
+     }
+-    let first = TcpListener::bind((LOOPBACK, ANY_PORT)).map_err(|e| format!("cannot start a proxy: {e}"))?;
++    // A pinned base gives each upstream a deterministic port inside the span (hash of the
++    // upstream; DefaultHasher has fixed keys), so forwards can carry the whole range and the
++    // ports survive a restart. 0 keeps upstream's ephemeral behavior.
++    let first = match site.proxy_base {
++        0 => TcpListener::bind((LOOPBACK, ANY_PORT)),
++        base => {
++            let mut hasher = std::collections::hash_map::DefaultHasher::new();
++            upstream.hash(&mut hasher);
++            let at = (hasher.finish() % PROXY_SPAN as u64) as u16;
++            pick_proxy_port(base, at)
++        }
++    }
++    .map_err(|e| format!("cannot start a proxy: {e}"))?;
+     let port = first.local_addr().map_err(|e| e.to_string())?.port();
+     let mut listeners = vec![first];
+     listeners.extend(
+@@ -62,6 +78,16 @@ pub fn port_for(site: &Arc<Site>, upstream: &Upstream) -> Result<u16, String> {
+     Ok(port)
+ }
+ 
++fn pick_proxy_port(base: u16, at: u16) -> io::Result<TcpListener> {
++    for i in 0..PROXY_SPAN {
++        let port = base + ((at + i) % PROXY_SPAN);
++        if let Ok(listener) = TcpListener::bind((LOOPBACK, port)) {
++            return Ok(listener);
++        }
++    }
++    TcpListener::bind((LOOPBACK, ANY_PORT))
++}
++
+ fn serve_one(mut client: TcpStream, up: &Upstream, port: u16, site: &Site) -> io::Result<()> {
+     client.set_read_timeout(Some(CLIENT_TIMEOUT))?;
+     let Some((request, body)) = http::read_head(&mut client) else { return Ok(()) };
+diff --git a/artifacts/cli/src/server.rs b/artifacts/cli/src/server.rs
+index dfb539f..abffc87 100644
+--- a/artifacts/cli/src/server.rs
++++ b/artifacts/cli/src/server.rs
+@@ -38,6 +38,8 @@ pub struct Reach {
+ pub struct Site {
+     pub reach: Reach,
+     pub proxies: proxy::Proxies,
++    /// Base for proxy::port_for; 0 keeps upstream's ephemeral ports.
++    pub proxy_base: u16,
+ }
+ 
+ #[derive(Clone, Copy, PartialEq, Eq)]
+@@ -147,11 +149,12 @@ fn bind_extra(host: &str, port: u16, content: u16) -> Result<Vec<(IpAddr, TcpLis
+     Ok(bound)
+ }
+ 
+-pub fn serve(port: u16, hosts: &[String], json: bool) -> Result<Out, String> {
++pub fn serve(port: u16, content_port: u16, proxy_base_port: u16, hosts: &[String], json: bool) -> Result<Out, String> {
+     let local = TcpListener::bind((LOOPBACK, port)).map_err(|e| format!("cannot listen on {LOOPBACK}:{port}: {e}"))?;
+     let address = local.local_addr().map_err(|e| e.to_string())?;
+     let content_local =
+-        TcpListener::bind((LOOPBACK, ANY_PORT)).map_err(|e| format!("cannot listen for artifacts: {e}"))?;
++        TcpListener::bind((LOOPBACK, if content_port == 0 { ANY_PORT } else { content_port }))
++            .map_err(|e| format!("cannot listen for artifacts: {e}"))?;
+     let content = content_local.local_addr().map_err(|e| e.to_string())?.port();
+     let mut names = vec![LOOPBACK.to_owned(), LOCALHOST.to_owned()];
+     let mut addresses = vec![address.ip()];
+@@ -168,12 +171,12 @@ pub fn serve(port: u16, hosts: &[String], json: bool) -> Result<Out, String> {
+     let reach = Reach { names, addresses, review: address.port(), content };
+     let urls: Vec<String> = reach.names.iter().filter(|n| *n != LOCALHOST).map(|n| reach.review_origin(n)).collect();
+     if json {
+-        println!("{}", json!({ "url": urls[0], "urls": urls, "port": reach.review }));
++        println!("{}", json!({ "url": urls[0], "urls": urls, "port": reach.review, "content": reach.content }));
+     } else {
+         println!("{}  (review pages: <url>/review/<artifact-id>; Ctrl-C stops)", urls.join("  "));
+     }
+     let _ = std::io::stdout().flush();
+-    let site = Arc::new(Site { reach, proxies: proxy::Proxies::default() });
++    let site = Arc::new(Site { reach, proxies: proxy::Proxies::default(), proxy_base: proxy_base_port });
+     let workers: Vec<_> = listeners
+         .into_iter()
+         .map(|(listener, side)| {
+diff --git a/artifacts/cli/src/store.rs b/artifacts/cli/src/store.rs
+index 48d1257..f94af2e 100644
+--- a/artifacts/cli/src/store.rs
++++ b/artifacts/cli/src/store.rs
+@@ -28,7 +28,7 @@ impl Store {
+         Ok(Self { root })
+     }
+ 
+-    fn dir(&self, id: &ArtifactId) -> PathBuf {
++    pub fn dir(&self, id: &ArtifactId) -> PathBuf {
+         self.root.join(id.as_str())
+     }
+ 

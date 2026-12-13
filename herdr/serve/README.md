@@ -21,7 +21,7 @@ Upstream `herdr-artifact serve` binds the review API on a given port but
 picks the artifact-content port at random, and its host guard pins the
 browser's Host header port to whatever it got — so no static forward can
 carry the content frames, and every url artifact gets its own ephemeral
-proxy port. `patches/herdr-artifact-ports` (herdr-limon) pins them:
+proxy port. `patches/herdr-artifact-ports` (this repo, herdr/patches) pins them:
 
 | Port(s)    | Serves                                            |
 |------------|---------------------------------------------------|
