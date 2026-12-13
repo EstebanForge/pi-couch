@@ -13,7 +13,6 @@ import {
 	readFileSync,
 	realpathSync,
 	statSync,
-	unlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { execFile } from "node:child_process";
@@ -119,14 +118,19 @@ export function herdrPublishArgs(opts: {
 		opts.count && opts.count > 1 && opts.index !== undefined
 			? `${opts.title} ${opts.index + 1}/${opts.count}`
 			: opts.title;
+	// Joined --title=/--url= forms: clap would eat a value with a leading dash
+	// as a flag in the separated form.
 	return opts.url
-		? ["publish", "--url", opts.url, "--title", title]
-		: ["publish", opts.file ?? "", "--title", title];
+		? ["publish", `--url=${opts.url}`, `--title=${title}`]
+		: ["publish", opts.file ?? "", `--title=${title}`];
 }
 
 export function parsePublishOutput(out: string): { id: string; version: number } | null {
-	const m = /published (\S+) v(\d+)/.exec(out);
-	return m ? { id: m[1], version: Number(m[2]) } : null;
+	const published = /published (\S+) v(\d+)/.exec(out);
+	if (published) return { id: published[1], version: Number(published[2]) };
+	// Republishing identical content is a no-op the CLI reports, not an error.
+	const unchanged = /(\S+) is unchanged since v(\d+)/.exec(out);
+	return unchanged ? { id: unchanged[1], version: Number(unchanged[2]) } : null;
 }
 
 function execFileP(bin: string, args: string[], timeoutMs: number): Promise<string> {
@@ -205,28 +209,32 @@ export default function couchPiArtifacts(pi: ExtensionAPI) {
 	});
 
 	// Publishes the panel-approved artifact to the herdr store through the CLI.
-	// The html and image bytes go from the panel store copy (already jail-approved
-	// and content-copied by the CLI), markdown rides a temp file the CLI copies
-	// before it returns, url rides --url.
-	async function publishToHerdr(
-		p: ArtifactParams,
-		dir: string,
-		refs: string[],
-	): Promise<HerdrPublishResult> {
+	// Sources are the ORIGINAL jail-approved paths (html file, images), so the
+	// CLI's path-derived id stays stable across republishes and the review
+	// loop's `publish <source> --resolves` instruction names a real file;
+	// the panel store copies are random-named and would mint a new artifact
+	// per call. Markdown has no source file, so it rides a fixed per-title
+	// temp path the CLI copies before it returns. Never throws: a publish
+	// problem lands in the reply's herdr field and the panel reply stays ok.
+	async function publishToHerdr(p: ArtifactParams): Promise<HerdrPublishResult> {
 		const ids: string[] = [];
 		const failed: string[] = [];
-		let temp: string | null = null;
 		try {
 			const items: { file?: string; url?: string; index?: number; count?: number }[] = [];
 			if (p.kind === "url") items.push({ url: (p.url ?? "").trim() });
-			else if (p.kind === "html" && refs[0]) items.push({ file: join(dir, refs[0]) });
+			else if (p.kind === "html" && p.file) items.push({ file: p.file });
 			else if (p.kind === "images") {
-				refs.forEach((r, i) => items.push({ file: join(dir, r), index: i, count: refs.length }));
+				const srcs = (p.files ?? []).slice(0, 12);
+				srcs.forEach((s, i) => items.push({ file: s, index: i, count: srcs.length }));
 			} else if (p.kind === "markdown" && p.content) {
-				temp = join(tmpdir(), `pi-artifact-${rand4()}.md`);
-				writeFileSync(temp, p.content, { mode: 0o600, flag: "wx" });
+				// Fixed path: same title -> same artifact id, content change -> version bump.
+				const dir = join(tmpdir(), "pi-couch-artifacts");
+				mkdirSync(dir, { recursive: true, mode: 0o700 });
+				const temp = join(dir, `${slugify(p.title)}.md`);
+				writeFileSync(temp, p.content, { mode: 0o600 });
 				items.push({ file: temp });
 			}
+			if (!items.length) return { ok: false, error: "nothing_to_publish" };
 			for (const item of items) {
 				try {
 					const out = await herdrExec(herdrPublishArgs({ title: p.title, ...item }));
@@ -237,10 +245,9 @@ export default function couchPiArtifacts(pi: ExtensionAPI) {
 					failed.push(e instanceof Error ? e.message : String(e));
 				}
 			}
-		} finally {
-			if (temp) unlinkSync(temp);
+		} catch (e) {
+			failed.push(e instanceof Error ? e.message : String(e));
 		}
-		if (!ids.length && !failed.length) return { ok: false, error: "nothing_to_publish" };
 		return failed.length ? { ok: false, ids, error: failed.join("; ") } : { ok: true, ids };
 	}
 
@@ -356,9 +363,7 @@ export default function couchPiArtifacts(pi: ExtensionAPI) {
 				error?: string,
 			): Promise<ToolReply> => {
 				if (ok && !error && p.publish) {
-					return publishToHerdr(p, dir, refs ?? []).then((herdr) =>
-						reply(ok, refs, undefined, herdr),
-					);
+					return publishToHerdr(p).then((herdr) => reply(ok, refs, undefined, herdr));
 				}
 				return Promise.resolve(reply(ok, refs, error));
 			};

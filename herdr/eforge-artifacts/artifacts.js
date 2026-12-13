@@ -2,16 +2,27 @@
 // for the screens, naming authors and anchors, and the review page's address. The store is read
 // and written only through the CLI.
 
-// The store and the binary live on zenless; this mod runs in the Mac app and reaches them through
-// the app's exec API pinned to that machine. The review server is a systemd --user unit there, so
-// nothing here ever spawns one.
-import { exec } from "herdr";
+// The store and the binary live on another machine; this mod runs in the window app and reaches
+// them through the app's exec API pinned to the machine named in config.json. The review server
+// is a systemd --user unit there, so nothing here ever spawns one. install renders config.json
+// (machine, bin) into the app home; no machine detail lives in code.
+import { appHome, exec, readTextFile } from "herdr";
 
 export const BIN = "herdr-artifact";
-export const MACHINE = "zenless";
-const REMOTE_BIN = "/home/esteban/.local/bin/herdr-artifact";
 export const ORIGIN = "http://127.0.0.1:7501";
-export const MISSING = `${BIN} is not installed on ${MACHINE} (~/.local/bin). Build it there: in ~/Apps/herdr-mods, run "cargo build --release" in artifacts/cli and copy target/release/herdr-artifact to ~/.local/bin.`;
+export const MISSING = `${BIN} is not installed on the artifacts machine (~/.local/bin). Build it there: in ~/Apps/herdr-mods, run "cargo build --release" in artifacts/cli and copy target/release/herdr-artifact to ~/.local/bin.`;
+
+let cfg = null;
+
+// Written by install: { machine, bin }.
+async function loadConfig() {
+  if (cfg) return cfg;
+  const text = await readTextFile(`${appHome()}/mods/eforge-artifacts/config.json`);
+  if (!text) throw new CliError("eforge-artifacts isn't configured: run herdr-limon scripts/install.sh macos", true);
+  cfg = JSON.parse(text);
+  if (!cfg.machine || !cfg.bin) throw new CliError("eforge-artifacts config.json needs machine and bin", true);
+  return cfg;
+}
 
 export const STATUSES = {
   working: { label: "Working", color: "working" },
@@ -32,17 +43,18 @@ export class CliError extends Error {
 const TIMEOUTS = { list: 15000, show: 15000, status: 15000, comment: 30000, reply: 30000, resolve: 15000, reopen: 15000, send: 120000 };
 
 async function started(args) {
-  // The core's captured PATH carries ~/.local/bin; the absolute path is the fallback for a capture
-  // that predates it.
-  for (const candidate of [BIN, REMOTE_BIN]) {
-    let r;
-    try { r = await exec(candidate, ["--json", ...args], { on: MACHINE, timeout: TIMEOUTS[args[0]] ?? 30000 }); }
-    catch (e) { throw new CliError(`${BIN} on ${MACHINE}: ${e.message ?? e}`); }
-    // 127: the program is not there (or the PATH capture has no ~/.local/bin).
-    if (r.code === 127) continue;
-    return r;
+  const { machine, bin } = await loadConfig();
+  let r;
+  try { r = await exec(bin, ["--json", ...args], { on: machine, timeout: TIMEOUTS[args[0]] ?? 30000 }); }
+  catch (e) {
+    // The app exec API throws "program not found" instead of returning an exit code when the
+    // binary is absent (the eforge-files precedent), so that throw means missing, not failed.
+    if (String(e?.message ?? e).includes("program not found")) throw new CliError(MISSING, true);
+    throw new CliError(`${BIN} on the artifacts machine: ${e.message ?? e}`);
   }
-  throw new CliError(MISSING, true);
+  // 127: the binary is not there (or the PATH capture has no ~/.local/bin).
+  if (r.code === 127) throw new CliError(MISSING, true);
+  return r;
 }
 
 /** Runs one command with --json and returns its result; throws a CliError with its error text. */
@@ -222,14 +234,14 @@ export async function serving(get = fetch) {
 
 /**
  * Opens the review page for `ids` in the browser. The review server is a systemd --user unit on
- * zenless reaching this Mac through the 7501/7502 forward; when it does not answer, naming both
- * ends is the fastest diagnosis. `deps` stands in for exec and fetch in tests.
+ * the artifacts machine reaching this Mac through the review/content forward; when it does not
+ * answer, naming both ends is the fastest diagnosis. `deps` stands in for exec and fetch in tests.
  */
 export async function openReview(ids, deps) {
   const url = reviewUrl(ids);
   const { run = exec, get = fetch, platform = "macos" } = deps;
   if (!(await serving(get))) {
-    throw new CliError(`The review server is not answering on ${ORIGIN}. Check the herdr-artifact-serve unit on ${MACHINE} and the 7501/7502 forward to this Mac.`);
+    throw new CliError(`The review server is not answering on ${ORIGIN}. Check the herdr-artifact-serve unit on the artifacts machine and the review/content forward to this Mac.`);
   }
   await run(platform === "macos" ? "open" : "xdg-open", [url]);
   return url;

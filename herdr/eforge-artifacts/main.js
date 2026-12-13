@@ -48,8 +48,10 @@ export default class Artifacts extends View {
         }
       } catch (e) {
         this.missing = Boolean(e.missing);
-        if (!id || !this.list || this.missing) this.loadError = e.message ?? String(e);
-        else if (this.looking.stillAt(id)) { this.cur = null; this.notice = { error: true, text: e.message }; }
+        // A timer blip must not throw the person out of what they are reading: with data already
+        // on screen, keep it and only flash the notice; the next tick repairs the view.
+        if (this.missing || !this.list) this.loadError = e.message ?? String(e);
+        else if (id && this.looking.stillAt(id)) this.notice = { error: true, text: e.message };
       }
       cx.notify();
     });
@@ -193,7 +195,7 @@ export default class Artifacts extends View {
         .text_color(t.accent_foreground).text_size(11).font_semibold().child(`${r.open} open`)))
       .child(this.pill(t, r.status, r.statusLabel));
     let body;
-    if (this.missing) body = this.message(t, "herdr-artifact is not installed on zenless", [A.MISSING, "Then open Artifacts again."]);
+    if (this.missing) body = this.message(t, "herdr-artifact is not installed on the artifacts machine", [A.MISSING, "Then open Artifacts again."]);
     else if (this.loadError) body = this.message(t, "Could not read the artifacts", [this.loadError]);
     else if (this.list === null) body = div().text_size(12).text_color(t.muted).child("Loading…");
     else if (!list.length) {
