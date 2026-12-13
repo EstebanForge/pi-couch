@@ -232,6 +232,16 @@ export async function serving(get = fetch) {
   try { return (await get(`${ORIGIN}/api/ping`)).status === 200; } catch { return false; }
 }
 
+// The artifact-content port is part of the port contract: the serve unit pins it and the
+// Mac's launchd forward carries it. A green review ping does not prove this one answers,
+// and only a failure here blanks every artifact frame on the page.
+export const CONTENT_ORIGIN = "http://127.0.0.1:7502";
+
+/** True when the content listener answers. An opaque response is enough; only a dead port rejects. */
+export async function contentServing(get = fetch) {
+  try { await get(`${CONTENT_ORIGIN}/`, { mode: "no-cors" }); return true; } catch { return false; }
+}
+
 /**
  * Opens the review page for `ids` in the browser. The review server is a systemd --user unit on
  * the artifacts machine reaching this Mac through the review/content forward; when it does not
@@ -241,7 +251,10 @@ export async function openReview(ids, deps) {
   const url = reviewUrl(ids);
   const { run = exec, get = fetch, platform = "macos" } = deps;
   if (!(await serving(get))) {
-    throw new CliError(`The review server is not answering on ${ORIGIN}. Check the herdr-artifact-serve unit on the artifacts machine and the review/content forward to this Mac.`);
+    throw new CliError(`The review server is not answering on ${ORIGIN}. Check the herdr-artifact-serve unit on the artifacts machine and the review (7501) leg of the forward to this Mac.`);
+  }
+  if (!(await contentServing(get))) {
+    throw new CliError(`The artifact content port is not answering on ${CONTENT_ORIGIN}. Check the herdr-artifact-serve unit on the artifacts machine and the content (7502) leg of the forward to this Mac.`);
   }
   await run(platform === "macos" ? "open" : "xdg-open", [url]);
   return url;

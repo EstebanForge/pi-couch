@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>xyz.actitud.herdr-artifact-forward</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/ssh</string>
+    <string>-N</string>
+    <string>-o</string>
+    <string>ServerAliveInterval=30</string>
+    <string>-o</string>
+    <string>ServerAliveCountMax=3</string>
+    <string>-o</string>
+    <string>ExitOnForwardFailure=yes</string>
+    <string>-o</string>
+    <string>ConnectTimeout=10</string>
+    <string>-L</string>
+    <string>127.0.0.1:7501:127.0.0.1:7501</string>
+    <string>-L</string>
+    <string>127.0.0.1:7502:127.0.0.1:7502</string>
+    <string>-L</string>
+    <string>127.0.0.1:7600:127.0.0.1:7600</string>
+    <string>-L</string>
+    <string>127.0.0.1:7601:127.0.0.1:7601</string>
+    <string>-L</string>
+    <string>127.0.0.1:7602:127.0.0.1:7602</string>
+    <string>-L</string>
+    <string>127.0.0.1:7603:127.0.0.1:7603</string>
+    <string>-L</string>
+    <string>127.0.0.1:7604:127.0.0.1:7604</string>
+    <string>-L</string>
+    <string>127.0.0.1:7605:127.0.0.1:7605</string>
+    <string>-L</string>
+    <string>127.0.0.1:7606:127.0.0.1:7606</string>
+    <string>-L</string>
+    <string>127.0.0.1:7607:127.0.0.1:7607</string>
+    <string>-L</string>
+    <string>127.0.0.1:7608:127.0.0.1:7608</string>
+    <string>-L</string>
+    <string>127.0.0.1:7609:127.0.0.1:7609</string>
+    <string>-L</string>
+    <string>127.0.0.1:7610:127.0.0.1:7610</string>
+    <string>-L</string>
+    <string>127.0.0.1:7611:127.0.0.1:7611</string>
+    <string>-L</string>
+    <string>127.0.0.1:7612:127.0.0.1:7612</string>
+    <string>-L</string>
+    <string>127.0.0.1:7613:127.0.0.1:7613</string>
+    <string>-L</string>
+    <string>127.0.0.1:7614:127.0.0.1:7614</string>
+    <string>-L</string>
+    <string>127.0.0.1:7615:127.0.0.1:7615</string>
+    <string>tunneless</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+</dict>
+</plist>

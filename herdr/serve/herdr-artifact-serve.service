@@ -1,0 +1,16 @@
+[Unit]
+Description=herdr-artifact review server (eforge-artifacts)
+Documentation=https://github.com/jchen0824/herdr-mods
+After=default.target
+
+[Service]
+# Pinned ports are the contract with the Mac's launchd forward (7501 review
+# API, 7502 artifact content, 7600-7615 per-upstream proxies for --url
+# artifacts) — see herdr-limon patches/herdr-artifact-ports. The store is the
+# default ~/.herdr/artifacts; never set HERDR_ARTIFACTS_HOME here.
+ExecStart=%h/.local/bin/herdr-artifact serve --port 7501 --content-port 7502 --proxy-base-port 7600
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
