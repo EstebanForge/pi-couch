@@ -219,8 +219,8 @@ export default class Artifacts extends View {
             .child(this.button(t, "pick-clear", "Clear", (cx) => { this.picked = []; cx.notify(); }))
             .child(this.button(t, "pick-review", this.picked.length > 1 ? `Review ${this.picked.length}` : "Review live",
               (cx) => this.review(this.picked, cx), { primary: true }))))
-          .when(!this.missing && rows.length > 0, (el) => el
-            .child(this.small(t, "review-browser", "Open review", (cx) => this.review(rows.map((r) => r.id), cx))))
+          .when(!this.missing && (rows.length > 0 || list.length > 0), (el) => el
+            .child(this.small(t, "review-browser", "Open review", (cx) => this.review(rows.length ? rows.map((r) => r.id) : list.map((r) => r.id), cx))))
         .child(h_flex().gap(6).flex_wrap().children(A.FILTERS.map(chip))))
       .children([this.banner(t)].filter(Boolean))
       .child(div().id("rows").flex_1().min_h(0).overflow_y_scrollbar().child(div().px(pad).pt(4).pb(24).child(body)));
