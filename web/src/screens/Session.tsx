@@ -1372,12 +1372,9 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 							key={t.id}
 							type="button"
 							disabled={t.disabled}
-							className={`press-scale min-h-[36px] shrink-0 rounded-xl px-3.5 text-[13px] font-medium transition-all ${
-								t.disabled ? "text-muted/40" : "text-base-content active:bg-base-300"
-							} ${t.id === "search" && query !== null ? "bg-base-300 text-accent font-semibold" : "bg-base-300/40"}`}
+							className={`press-scale min-h-[36px] shrink-0 rounded-xl bg-base-300/40 px-3.5 text-[13px] font-medium text-base-content transition-all active:bg-base-300`}
 							onClick={() => {
-								if (t.id === "search") setQuery(query === null ? "" : null);
-								else if (t.href) navigate(t.href(sessionKey), { dir: "side" });
+								if (t.href) navigate(t.href(sessionKey), { dir: "side" });
 							}}
 						>
 							{t.label}
