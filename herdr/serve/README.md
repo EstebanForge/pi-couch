@@ -32,5 +32,6 @@ proxy port. `patches/herdr-artifact-ports` (herdr-limon) pins them:
 The unit runs `serve --port 7501 --content-port 7502
 --proxy-base-port 7600`; the plist forwards all three groups. The mod
 pings both 7501 and 7502 before opening the browser and names the broken
-leg in its error. After a CLI update, re-run the patch's apply.sh and
-restart the unit.
+leg in its error. The same patch adds the `prune` command (see the
+retention note in herdr/README.md). After a CLI update, re-run the
+patch's apply.sh and restart the unit.
