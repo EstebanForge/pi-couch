@@ -315,13 +315,34 @@ export type ChangeFile = {
 	label: string;
 };
 
-export type ChangesList = { repo: boolean; branch: string; files: ChangeFile[] };
+export type ChangesList = { repo: boolean; branch: string; repoPath?: string; files: ChangeFile[] };
 export type ChangesDiff = { file: string; diff: string; truncated: boolean };
+export type RepoHit = { path: string; rel: string; name: string; branch: string };
+export type Commit = { hash: string; short: string; author: string; time: number; subject: string };
 
-export async function getChanges(key: string): Promise<ChangesList> {
-	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/changes`);
+export async function getChanges(key: string, repo?: string): Promise<ChangesList> {
+	const q = repo ? `?repo=${encodeURIComponent(repo)}` : "";
+	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/changes${q}`);
 	if (!res.ok) throw new Error(`changes ${res.status}`);
 	return (await res.json()) as ChangesList;
+}
+
+export async function getRepos(key: string): Promise<{ repos: RepoHit[] }> {
+	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/repos`);
+	if (!res.ok) throw new Error(`repos ${res.status}`);
+	return (await res.json()) as { repos: RepoHit[] };
+}
+
+export async function getLog(
+	key: string,
+	repo: string,
+	limit = 30,
+): Promise<{ commits: Commit[] }> {
+	const res = await fetch(
+		`/api/sessions/${encodeURIComponent(key)}/log?repo=${encodeURIComponent(repo)}&limit=${limit}`,
+	);
+	if (!res.ok) throw new Error(`log ${res.status}`);
+	return (await res.json()) as { commits: Commit[] };
 }
 
 /** One transcript item's untruncated text (tool output, bash). */
@@ -347,9 +368,10 @@ export async function getTranscriptPage(
 	return (await res.json()) as { items: StreamItem[]; more: boolean };
 }
 
-export async function getDiff(key: string, file: string): Promise<ChangesDiff> {
+export async function getDiff(key: string, file: string, repo?: string): Promise<ChangesDiff> {
+	const q = repo ? `&repo=${encodeURIComponent(repo)}` : "";
 	const res = await fetch(
-		`/api/sessions/${encodeURIComponent(key)}/changes?file=${encodeURIComponent(file)}`,
+		`/api/sessions/${encodeURIComponent(key)}/changes?file=${encodeURIComponent(file)}${q}`,
 	);
 	if (!res.ok) throw new Error(`diff ${res.status}`);
 	return (await res.json()) as ChangesDiff;

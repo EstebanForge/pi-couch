@@ -39,20 +39,16 @@ func wireFiles(files []git.FileChange) []changeFile {
 }
 
 // apiChanges is the JSON twin of the templ changes page: no file query
-// lists the working tree, ?file= returns that file's diff text.
+// lists the working tree, ?file= returns that file's diff text. A
+// picked repo rides ?repo= (plan R3); without it the cwd's toplevel
+// rules.
 func (a *app) apiChanges(w http.ResponseWriter, r *http.Request) {
-	meta, ok := a.idx.Meta(r.PathValue("key"))
+	repo, ok := a.sessionRepo(w, r, r.PathValue("key"))
 	if !ok {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	repo, err := git.Toplevel(ctx, meta.Cwd)
-	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"repo": false, "branch": "", "files": []changeFile{}})
-		return
-	}
 	branch := git.Branch(ctx, repo)
 	if sel := r.URL.Query().Get("file"); sel != "" {
 		files, err := git.Status(ctx, repo)
@@ -86,12 +82,13 @@ func (a *app) apiChanges(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "gitfail"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"repo": true, "branch": branch, "files": wireFiles(files)})
+	writeJSON(w, http.StatusOK, map[string]any{"repo": true, "branch": branch, "repoPath": repo, "files": wireFiles(files)})
 }
 
 // apiStreamChanges pushes hash-gated reset events with the file list
 // on the same 3 s poll as the datastar stream, plus pings. The client
-// refetches its open diff when the list moves.
+// refetches its open diff when the list moves. A pinned repo rides
+// ?repo=; a bad pin is refused before the stream starts.
 func (a *app) apiStreamChanges(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
 	meta, ok := a.idx.Meta(key)
@@ -99,12 +96,25 @@ func (a *app) apiStreamChanges(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
 		return
 	}
+	var pinned string
+	if want := r.URL.Query().Get("repo"); want != "" {
+		p, ok := pickedRepo(meta.Cwd, want)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "badrepo"})
+			return
+		}
+		pinned = p
+	}
 	lastHash := ""
 	lastSend := time.Now()
 	for {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		var files []git.FileChange
-		if repo, err := git.Toplevel(ctx, meta.Cwd); err == nil {
+		repo := pinned
+		if repo == "" {
+			repo, _ = git.Toplevel(ctx, meta.Cwd)
+		}
+		if repo != "" {
 			if fs, err := git.Status(ctx, repo); err == nil {
 				files = fs
 			}

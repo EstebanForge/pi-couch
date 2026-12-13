@@ -272,6 +272,72 @@ export async function startFixture() {
 				json(res, 200, [{ id: "fixture/fake-model", levels: ["low", "medium", "high"] }]);
 				return;
 			}
+			// Changes on a non-repo cwd (plan R1-R3): no repo param lists
+			// nothing, ?repo= answers for the picked child, ?file= gives its
+			// diff; /repos scans two children, /log their history.
+			if (path === "/api/sessions/demo/changes" && req.method === "GET") {
+				const repo = url.searchParams.get("repo") || "";
+				const file = url.searchParams.get("file") || "";
+				if (file) {
+					json(res, 200, {
+						file,
+						diff: `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-old line\n+new line\n`,
+						truncated: false,
+					});
+					return;
+				}
+				if (repo) {
+					json(res, 200, {
+						repo: true,
+						branch: "main",
+						repoPath: repo,
+						files: [
+							{
+								path: "hello.txt",
+								staged: "",
+								work: "M",
+								added: 1,
+								deleted: 1,
+								binary: false,
+								label: "mod",
+							},
+						],
+					});
+					return;
+				}
+				json(res, 200, { repo: false, branch: "", files: [] });
+				return;
+			}
+			if (path === "/api/sessions/demo/repos" && req.method === "GET") {
+				json(res, 200, {
+					repos: [
+						{ path: "/tmp/demo/alpha", rel: "alpha", name: "alpha", branch: "main" },
+						{ path: "/tmp/demo/beta", rel: "beta", name: "beta", branch: "develop" },
+					],
+				});
+				return;
+			}
+			if (path === "/api/sessions/demo/log" && req.method === "GET") {
+				json(res, 200, {
+					commits: [
+						{
+							hash: "b222222222222222222222222222222222222222",
+							short: "b222222",
+							author: "t",
+							time: 1765400000,
+							subject: "second commit",
+						},
+						{
+							hash: "a111111111111111111111111111111111111111",
+							short: "a111111",
+							author: "t",
+							time: 1765300000,
+							subject: "init commit",
+						},
+					],
+				});
+				return;
+			}
 			if (path === "/api/sessions/demo/files" && req.method === "GET") {
 				const dir = url.searchParams.get("dir") || "";
 				if (dir === "sub") {

@@ -3,10 +3,12 @@
 // trayKey format, so drafts survive), Send All through the core.
 import { Sheet, Toast } from "konsta/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChangeFile, ChangesDiff, ChangesList, PendingComment } from "../api";
-import { getChanges, getDiff, sendAllComments } from "../api";
+import type { ChangeFile, ChangesDiff, ChangesList, Commit, PendingComment, RepoHit } from "../api";
+import { getChanges, getDiff, getLog, getRepos, sendAllComments } from "../api";
+import { dropPick, loadPick, pickerMode, savePick } from "../changes-repos";
 import { FaXmark } from "../components/fa";
 import { ScreenHeader } from "../components/ScreenHeader";
+import { relTime } from "../fmt";
 import { connectStream } from "../stream";
 
 // Same key and shape the templ island used: drafts written there are
@@ -89,6 +91,11 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 	const [error, setError] = useState("");
 	const [openFile, setOpenFile] = useState<string | null>(null);
 	const [diff, setDiff] = useState<ChangesDiff | null>(null);
+	const [picked, setPicked] = useState<string | null>(() => loadPick(sessionKey));
+	const [repos, setRepos] = useState<RepoHit[] | null>(null);
+	const [view, setView] = useState<"changes" | "history">("changes");
+	const [commits, setCommits] = useState<Commit[] | null>(null);
+	const [logLoading, setLogLoading] = useState(false);
 	const [tray, setTray] = useState<PendingComment[]>(() => loadTray(sessionKey));
 	const [sheet, setSheet] = useState<{ file: string; line: number } | null>(null);
 	const [draft, setDraft] = useState("");
@@ -104,35 +111,93 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 
 	const refresh = useCallback(
 		(file: string | null) => {
-			void getChanges(sessionKey)
+			void getChanges(sessionKey, picked ?? undefined)
 				.then((l) => {
 					setList(l);
 					setError("");
 				})
-				.catch((e: unknown) => setError(String(e)));
+				.catch((e: unknown) => {
+					setError(String(e));
+					// A refused pin (server 400: repo gone or unjailed)
+					// drops and rescans; a stale pin must not dead-end.
+					if (picked && String(e).includes("400")) {
+						dropPick(sessionKey);
+						setPicked(null);
+						setRepos(null);
+					}
+				});
 			if (file) {
-				void getDiff(sessionKey, file)
+				void getDiff(sessionKey, file, picked ?? undefined)
 					.then(setDiff)
 					.catch(() => setDiff(null));
 			}
 		},
+		[sessionKey, picked],
+	);
+
+	const scan = useCallback(
+		(autopick: boolean) => {
+			setRepos(null);
+			void getRepos(sessionKey)
+				.then(({ repos: found }) => {
+					setRepos(found);
+					// One repo needs no choice (R3): pin it straight away.
+					if (autopick && pickerMode(found) === "autopick") {
+						savePick(sessionKey, found[0].path);
+						setPicked(found[0].path);
+					}
+				})
+				.catch(() => setRepos([]));
+		},
 		[sessionKey],
 	);
+
+	useEffect(() => {
+		if (list && !list.repo && !picked && repos === null) scan(true);
+	}, [list, picked, repos, scan]);
+
+	const activeRepo = picked ?? list?.repoPath ?? null;
+
+	useEffect(() => {
+		if (view !== "history" || !activeRepo) return;
+		setLogLoading(true);
+		void getLog(sessionKey, activeRepo)
+			.then((r) => setCommits(r.commits))
+			.catch(() => setCommits([]))
+			.finally(() => setLogLoading(false));
+	}, [view, activeRepo, sessionKey]);
+
+	const applyPick = (path: string) => {
+		savePick(sessionKey, path);
+		setPicked(path);
+		setView("changes");
+		setCommits(null);
+	};
+
+	const changeRepo = () => {
+		dropPick(sessionKey);
+		setPicked(null);
+		setRepos(null);
+		setView("changes");
+		setCommits(null);
+	};
 
 	useEffect(() => {
 		refresh(null);
 	}, [refresh]);
 
 	// Live: a hash-gated reset means the tree moved; refresh the list
-	// and any open diff.
+	// and any open diff. A pin rides the stream URL, so reset events
+	// follow the picked repo.
 	useEffect(() => {
-		const stream = connectStream(`/api/stream/changes/${encodeURIComponent(sessionKey)}`, {
+		const url = `/api/stream/changes/${encodeURIComponent(sessionKey)}${picked ? `?repo=${encodeURIComponent(picked)}` : ""}`;
+		const stream = connectStream(url, {
 			onEvent: (name) => {
 				if (name === "reset") refresh(openFile);
 			},
 		});
 		return () => stream.close();
-	}, [sessionKey, openFile, refresh]);
+	}, [sessionKey, openFile, refresh, picked]);
 
 	const open = (f: ChangeFile) => {
 		if (f.label === "new" || f.binary) return;
@@ -191,13 +256,50 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 		>
 			<ScreenHeader
 				title={openFile ?? "Changes"}
-				subtitle={list?.repo ? list.branch || "no branch" : "not a git repository"}
+				subtitle={
+					activeRepo
+						? list?.branch || "no branch"
+						: repos !== null && repos.length > 1
+							? "pick a repository"
+							: "not a git repository"
+				}
 				onBack={back ?? (() => history.back())}
 			/>
 
 			<main className="flex-1 px-3 pb-40">
 				{error && <p className="mt-6 rounded-xl bg-base-200 p-4 text-sm text-error">{error}</p>}
-				{!openFile && (
+				{!openFile && activeRepo && (
+					<div className="mt-2 flex items-center justify-between gap-2">
+						<button
+							type="button"
+							onClick={changeRepo}
+							className="flex min-w-0 items-center gap-2 rounded-full bg-base-300/60 px-3 py-1.5 text-left active:scale-[0.99]"
+						>
+							<span className="truncate text-[12.5px] font-medium">
+								{activeRepo.split("/").pop()}
+							</span>
+							<span className="shrink-0 text-[11px] font-semibold text-accent">change</span>
+						</button>
+						<div className="flex shrink-0 rounded-full bg-base-300/60 p-0.5 text-[12px] font-semibold">
+							{(["changes", "history"] as const).map((v) => (
+								<button
+									key={v}
+									type="button"
+									onClick={() => {
+										setView(v);
+										if (v === "history") setCommits(null);
+									}}
+									className={`rounded-full px-3 py-1 ${
+										view === v ? "bg-base-100 text-base-content" : "text-muted"
+									}`}
+								>
+									{v === "changes" ? "Files" : "History"}
+								</button>
+							))}
+						</div>
+					</div>
+				)}
+				{!openFile && view === "changes" && (
 					<ul className="mt-2 flex flex-col gap-2">
 						{(list?.files ?? []).map((f) => (
 							<li key={f.path}>
@@ -221,13 +323,57 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 						{list?.repo && list.files.length === 0 && (
 							<p className="mt-6 px-1 text-sm text-muted">Working tree is clean.</p>
 						)}
-						{list && !list.repo && (
-							<p className="mt-6 px-1 text-sm text-muted">
-								This session does not run in a git repository.
-							</p>
-						)}
 					</ul>
 				)}
+				{!openFile && view === "history" && (
+					<ul className="mt-2 flex flex-col gap-1">
+						{logLoading && <p className="mt-6 px-1 text-sm text-muted">Loading history…</p>}
+						{!logLoading && (commits ?? []).length === 0 && (
+							<p className="mt-6 px-1 text-sm text-muted">No commits yet.</p>
+						)}
+						{(commits ?? []).map((c) => (
+							<li key={c.hash} className="rounded-xl bg-base-200 px-4 py-2.5">
+								<p className="truncate text-[13.5px]">{c.subject}</p>
+								<p className="mt-0.5 text-[11.5px] text-muted">
+									{c.short} · {c.author} · {relTime(new Date(c.time * 1000).toISOString())}
+								</p>
+							</li>
+						))}
+					</ul>
+				)}
+				{list &&
+					!list.repo &&
+					!picked &&
+					(repos === null ? (
+						<p className="mt-6 px-1 text-sm text-muted">Scanning for repositories…</p>
+					) : repos.length > 1 ? (
+						<>
+							<p className="mt-6 px-1 text-sm text-muted">Pick a repository</p>
+							<ul className="mt-2 flex flex-col gap-2">
+								{repos.map((r) => (
+									<li key={r.path}>
+										<button
+											type="button"
+											onClick={() => applyPick(r.path)}
+											className="flex w-full items-center gap-3 rounded-2xl bg-base-200 px-4 py-3 text-left active:scale-[0.99]"
+										>
+											<span className="min-w-0 flex-1">
+												<span className="block truncate text-[14px] font-medium">{r.name}</span>
+												<span className="block truncate text-[11.5px] text-muted">{r.rel}</span>
+											</span>
+											{r.branch && (
+												<span className="shrink-0 rounded-md bg-accent/20 px-1.5 py-0.5 text-[11px] font-semibold text-accent">
+													{r.branch}
+												</span>
+											)}
+										</button>
+									</li>
+								))}
+							</ul>
+						</>
+					) : repos.length === 0 ? (
+						<p className="mt-6 px-1 text-sm text-muted">No repositories found under this folder.</p>
+					) : null)}
 
 				{openFile && (
 					<div className="mt-2 overflow-x-auto rounded-2xl bg-base-200 text-[12px] leading-5">

@@ -442,6 +442,21 @@ test("files browser lists a non-repo folder and previews a file", async () => {
 	await page.waitFor("document.body.innerText.includes('fixture preview body')", "file preview");
 });
 
+// Changes on a non-repo cwd (plan R1-R3): the scan lists the child
+// repos, a pick pins the repo, and the toggle reaches its history.
+test("changes picker picks a repo and shows files and history", async () => {
+	fixture.reset();
+	await openSession();
+	await page.evaluate("localStorage.removeItem('pi-couch-repo:demo')");
+	await page.tapText("Changes");
+	await page.waitFor("document.body.innerText.includes('Pick a repository')", "repo picker");
+	await sleep(500); // let the screen slide settle, or the touch lands mid-transition
+	await page.tapText("beta", "button", false);
+	await page.waitFor("document.body.innerText.includes('hello.txt')", "picked repo files");
+	await page.tapText("History", "button");
+	await page.waitFor("document.body.innerText.includes('init commit')", "commit history");
+});
+
 test("incremental attachment batches share the cap and upload slots", async () => {
 	fixture.reset();
 	await open();

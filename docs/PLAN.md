@@ -57,6 +57,7 @@ One Android-first client that shows every pi session on this server, drives them
 - R7. Send all: one formatted prompt through the driver, listing file, line, and text per Comment. Marks Comments sent.
 - R8. Comments tab: all Comments for the Session with state and jump to line.
 - R9. Raw file view and download from the diff header.
+- R10. Commit history per Repo: a Files/History toggle on the changes screen; list of hash, subject, author, age (2026-12-13). Tapping a commit for its diff is a later slice.
 
 ### Terminal
 

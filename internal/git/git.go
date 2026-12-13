@@ -166,6 +166,46 @@ func numstat(ctx context.Context, repo string, staged bool) (map[string]int, map
 	return added, deleted, bin
 }
 
+// Commit is one git log row for the history list.
+type Commit struct {
+	Hash    string `json:"hash"`
+	Short   string `json:"short"`
+	Author  string `json:"author"`
+	Time    int64  `json:"time"` // unix seconds, author date
+	Subject string `json:"subject"`
+}
+
+// Log lists commits newest first. An unborn branch (fresh init, no
+// commits yet) reads as an empty history, not an error.
+func Log(ctx context.Context, repo string, limit int) ([]Commit, error) {
+	if limit < 1 {
+		limit = 1
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	out, err := run(ctx, repo, "log", "-n", strconv.Itoa(limit),
+		"--pretty=format:%H%x1f%h%x1f%an%x1f%at%x1f%s")
+	if err != nil {
+		if strings.Contains(err.Error(), "does not have any commits yet") {
+			return []Commit{}, nil
+		}
+		return nil, err
+	}
+	var commits []Commit
+	for _, line := range strings.Split(out, "\n") {
+		parts := strings.SplitN(line, "\x1f", 5)
+		if len(parts) != 5 {
+			continue
+		}
+		ts, _ := strconv.ParseInt(parts[3], 10, 64)
+		commits = append(commits, Commit{
+			Hash: parts[0], Short: parts[1], Author: parts[2], Time: ts, Subject: parts[4],
+		})
+	}
+	return commits, nil
+}
+
 // diffCapture bounds what git can hand us: a repo diff can be tens of
 // megabytes and only the first DiffLimit lines survive anyway.
 type diffCapture struct {
