@@ -168,5 +168,5 @@ func defaultArtifacts() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".local", "state", "couch-pi", "artifacts")
+	return filepath.Join(home, ".local", "state", "pi-couch", "artifacts")
 }

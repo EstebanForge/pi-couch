@@ -3,7 +3,7 @@ package server
 import (
 	"net/http"
 
-	"github.com/EstebanForge/couch-pi/internal/quotas"
+	"github.com/EstebanForge/pi-couch/internal/quotas"
 )
 
 // Both quota endpoints serve the cached snapshot: the quotas service's

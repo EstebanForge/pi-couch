@@ -245,7 +245,7 @@ func (u *Updater) download(tag string) (string, error) {
 		return "", fmt.Errorf("download HTTP %d", resp.StatusCode)
 	}
 
-	tmp, err := os.CreateTemp(filepath.Dir(u.path), ".couch-pi-new-*")
+	tmp, err := os.CreateTemp(filepath.Dir(u.path), ".pi-couch-new-*")
 	if err != nil {
 		return "", err
 	}

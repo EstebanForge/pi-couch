@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/pi-couch/internal/hc"
 )
 
 // Event is one stable status transition worth pushing.
@@ -148,7 +148,7 @@ func (w *HCWatcher) apply(ctx context.Context, ev hc.Event) {
 }
 
 // buzz resolves the terminal's pi.session label and pushes; a terminal
-// without the label is not a Couch Pi session.
+// without the label is not a Pi Couch session.
 func (w *HCWatcher) buzz(ctx context.Context, addr, status string) {
 	rec, err := w.Client.Get(ctx, addr)
 	if err != nil {

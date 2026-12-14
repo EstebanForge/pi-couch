@@ -15,7 +15,7 @@ import (
 
 func postUpload(t *testing.T, name string, body []byte) (*httptest.ResponseRecorder, string) {
 	t.Helper()
-	t.Setenv("COUCHPI_UPLOAD_DIR", t.TempDir())
+	t.Setenv("PICOUCH_UPLOAD_DIR", t.TempDir())
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	fw, _ := mw.CreateFormFile("file", name)

@@ -1,8 +1,8 @@
-# herdr-web-ui learnings: patterns to port into Couch Pi
+# herdr-web-ui learnings: patterns to port into Pi Couch
 
 Extracted 2026-10-12 from `github.com/devswha/herdr-web-ui` v0.4.8, commit `5a9fe39`, clone at `/tmp/herdr-web-ui`. Three independent reviews (direct, peer via Gemini/antigravity, peer via Claude Code) converged on the facts below. Every claim about their code carries a citation; claims marked [live] were verified against this server's herdr 0.9.3, not just read in source.
 
-Scope: Couch Pi is a single-user internal tool. Nothing here is about competing with them. This doc is a parts bin: verified herdr behavior we did not know, and implementation patterns worth borrowing. Port decisions land in ADRs; this doc is the evidence base.
+Scope: Pi Couch is a single-user internal tool. Nothing here is about competing with them. This doc is a parts bin: verified herdr behavior we did not know, and implementation patterns worth borrowing. Port decisions land in ADRs; this doc is the evidence base.
 
 ## 1. herdr facts we did not know (corrects m0-findings)
 

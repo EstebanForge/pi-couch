@@ -1,7 +1,7 @@
 // web/dev/fixture.mjs — replay server for UI work without a live agent.
 //
 //   node web/dev/fixture.mjs            # API on 127.0.0.1:9918
-//   COUCHPI_PROXY=127.0.0.1:9918 npm run dev   # vite proxies /api and /stream here
+//   PICOUCH_PROXY=127.0.0.1:9918 npm run dev   # vite proxies /api and /stream here
 //
 // Serves the same wire shape as the Go server: /api/sessions,
 // /api/stream/sessions, /api/stream/transcript/demo (reset first, then

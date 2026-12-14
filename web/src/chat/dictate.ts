@@ -32,7 +32,7 @@ function ctors(): [RecognitionCtor?, RecognitionCtor?] {
 	const w = window as unknown as {
 		SpeechRecognition?: RecognitionCtor;
 		webkitSpeechRecognition?: RecognitionCtor;
-		CouchPiSpeech?: NativeBridge;
+		PiCouchSpeech?: NativeBridge;
 	};
 	return [w.SpeechRecognition, w.webkitSpeechRecognition];
 }
@@ -40,7 +40,7 @@ function ctors(): [RecognitionCtor?, RecognitionCtor?] {
 // The Android WebView ships no Web Speech API, so the shell exposes the
 // platform SpeechRecognizer over a JavascriptInterface (MainActivity.kt).
 // Same contract as the web path from the caller's side: finals only, an
-// end, and an error. The page installs __couchPiDictation callbacks; the
+// end, and an error. The page installs __piCouchDictation callbacks; the
 // shell calls them from the UI thread.
 type NativeBridge = {
 	available: () => boolean;
@@ -52,7 +52,7 @@ type NativeCallbacks = { onFinal: (t: string) => void; onError: () => void; onEn
 
 function nativeBridge(): NativeBridge | null {
 	if (typeof window === "undefined") return null;
-	const b = (window as unknown as { CouchPiSpeech?: NativeBridge }).CouchPiSpeech;
+	const b = (window as unknown as { PiCouchSpeech?: NativeBridge }).PiCouchSpeech;
 	if (!b?.available()) return null;
 	return b;
 }
@@ -85,9 +85,9 @@ function startNative(
 ): Dictation | null {
 	let alive = true;
 	const uninstall = () => {
-		delete (window as unknown as Record<string, unknown>).__couchPiDictation;
+		delete (window as unknown as Record<string, unknown>).__piCouchDictation;
 	};
-	(window as unknown as Record<string, unknown>).__couchPiDictation = {
+	(window as unknown as Record<string, unknown>).__piCouchDictation = {
 		onFinal: (t: string) => {
 			if (alive) cb.onFinal(t);
 		},

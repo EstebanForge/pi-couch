@@ -32,7 +32,7 @@ type Status struct {
 	Msg      string `json:"msg,omitempty"`
 }
 
-// Terminal mirrors hc's public terminal record, the fields Couch Pi
+// Terminal mirrors hc's public terminal record, the fields Pi Couch
 // consumes.
 type Terminal struct {
 	Address    string            `json:"address"`
@@ -407,7 +407,7 @@ func (c *Client) Subscribe(ctx context.Context) (*EventStream, error) {
 		return nil, err
 	}
 	s := &EventStream{events: make(chan Event, 64), conn: conn, done: make(chan struct{}), stop: make(chan struct{})}
-	id := fmt.Sprintf("couch-pi-%d", c.seq.Add(1))
+	id := fmt.Sprintf("pi-couch-%d", c.seq.Add(1))
 	req, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": "events.subscribe", "params": map[string]any{}})
 	if err != nil {
 		_ = conn.Close()
@@ -530,7 +530,7 @@ func (c *Client) call(ctx context.Context, method string, params any, slack time
 	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
 	defer stop()
 
-	id := fmt.Sprintf("couch-pi-%d", c.seq.Add(1))
+	id := fmt.Sprintf("pi-couch-%d", c.seq.Add(1))
 	req, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
 	if err != nil {
 		return nil, err

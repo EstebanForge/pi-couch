@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"github.com/EstebanForge/couch-pi/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/pi"
 )
 
 func vitems(specs ...string) []pi.ViewItem {

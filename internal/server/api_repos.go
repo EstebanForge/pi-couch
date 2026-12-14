@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/git"
+	"github.com/EstebanForge/pi-couch/internal/git"
 )
 
 // Repo discovery for non-repo session cwds (plan R1-R3): a folder of

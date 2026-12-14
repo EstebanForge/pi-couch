@@ -1,4 +1,4 @@
-package com.estebanforge.couchpi
+package com.estebanforge.picouch
 
 import java.net.URI
 

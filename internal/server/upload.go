@@ -52,7 +52,7 @@ func sanitizeExt(clientName, ctype string) string {
 }
 
 func (a *app) uploadHandler(w http.ResponseWriter, r *http.Request) {
-	dir := cmp.Or(os.Getenv("COUCHPI_UPLOAD_DIR"), a.uploadDir, defaultUploadsDir)
+	dir := cmp.Or(os.Getenv("PICOUCH_UPLOAD_DIR"), a.uploadDir, defaultUploadsDir)
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
 	if err := r.ParseMultipartForm(maxUploadMemory); err != nil {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "too large (50MB cap)"})
@@ -87,7 +87,7 @@ func (a *app) uploadHandler(w http.ResponseWriter, r *http.Request) {
 	// The name is server-generated; the client name never touches disk
 	// beyond its sanitized extension.
 	ext := sanitizeExt(header.Filename, ctype)
-	name := "couchpi-" + time.Now().UTC().Format("20060102-150405") + "-" + hex.EncodeToString(suffix[:]) + ext
+	name := "picouch-" + time.Now().UTC().Format("20060102-150405") + "-" + hex.EncodeToString(suffix[:]) + ext
 	dst, err := os.Create(filepath.Join(dir, name))
 	if err != nil {
 		a.logger.Error("upload create", "err", err)

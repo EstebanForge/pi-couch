@@ -49,7 +49,7 @@ Two probe findings shape the design:
 
 ## Decision
 
-Couch Pi grows a small driver interface with two implementations:
+Pi Couch grows a small driver interface with two implementations:
 `herdr` (today's client, untouched) and `hc` (new). Configuration picks
 one at startup; there is no runtime switching and no shimming of one
 backend onto the other's types. The SPA consumes driver-shaped

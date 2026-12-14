@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
-	"github.com/EstebanForge/couch-pi/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/pi"
 )
 
 // This file is the JSON side of the streams: the wire contract for the

@@ -13,15 +13,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/config"
-	"github.com/EstebanForge/couch-pi/internal/driver"
-	"github.com/EstebanForge/couch-pi/internal/hc"
-	"github.com/EstebanForge/couch-pi/internal/pi"
-	"github.com/EstebanForge/couch-pi/internal/push"
-	"github.com/EstebanForge/couch-pi/internal/rex"
-	"github.com/EstebanForge/couch-pi/internal/server"
-	"github.com/EstebanForge/couch-pi/internal/store"
-	"github.com/EstebanForge/couch-pi/internal/update"
+	"github.com/EstebanForge/pi-couch/internal/config"
+	"github.com/EstebanForge/pi-couch/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/hc"
+	"github.com/EstebanForge/pi-couch/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/push"
+	"github.com/EstebanForge/pi-couch/internal/rex"
+	"github.com/EstebanForge/pi-couch/internal/server"
+	"github.com/EstebanForge/pi-couch/internal/store"
+	"github.com/EstebanForge/pi-couch/internal/update"
 )
 
 func main() {
@@ -105,7 +105,7 @@ func main() {
 	pusher := &push.Sender{
 		Public:     vapid.Public,
 		Private:    vapid.Private,
-		Subscriber: "mailto:couch-pi@localhost",
+		Subscriber: "mailto:pi-couch@localhost",
 		TTL:        3600,
 		Timeout:    10 * time.Second,
 	}

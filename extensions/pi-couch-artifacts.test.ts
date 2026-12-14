@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { herdrPublishArgs, parsePublishOutput } from "./couch-pi-artifacts.ts";
+import { herdrPublishArgs, parsePublishOutput } from "./pi-couch-artifacts.ts";
 
 describe("herdrPublishArgs", () => {
 	it("publishes a stored html copy with its title", () => {

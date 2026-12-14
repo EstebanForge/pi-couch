@@ -10,7 +10,7 @@ Entry points: Tapping the "Files" tab in Session view.
 +-----------------------------------+
 |[Chat][Changes][Term][Files*][Cmts]|
 +-----------------------------------+
-| Repo: [ Couch Pi (main)        v] |
+| Repo: [ Pi Couch (main)        v] |
 | Path: /internal/scanner           |
 +-----------------------------------+
 | [..] (Parent directory)           |

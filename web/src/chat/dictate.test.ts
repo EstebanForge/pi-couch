@@ -11,17 +11,17 @@ type NativeCb = { onFinal: (t: string) => void; onError: () => void; onEnd: () =
 
 function fakeWindow(bridge: Bridge | undefined): Record<string, unknown> {
 	const w: Record<string, unknown> = {};
-	if (bridge) w.CouchPiSpeech = bridge;
+	if (bridge) w.PiCouchSpeech = bridge;
 	return w;
 }
 
 function nativeInstalled(): boolean {
-	return (window as unknown as Record<string, unknown>).__couchPiDictation !== undefined;
+	return (window as unknown as Record<string, unknown>).__piCouchDictation !== undefined;
 }
 
 function nativeCb(): NativeCb {
-	const w = window as unknown as { __couchPiDictation?: NativeCb };
-	const cb = w.__couchPiDictation;
+	const w = window as unknown as { __piCouchDictation?: NativeCb };
+	const cb = w.__piCouchDictation;
 	if (!cb) throw new Error("native callbacks not installed");
 	return cb;
 }
@@ -107,7 +107,7 @@ describe("dictation", () => {
 				onerror = null;
 				onend = null;
 			},
-			CouchPiSpeech: {
+			PiCouchSpeech: {
 				available: () => true,
 				start: () => {
 					nativeStarted = true;

@@ -234,7 +234,7 @@ async function connect(url) {
 }
 
 export async function launchBrowser(artifacts) {
-	const profile = await mkdtemp(join(tmpdir(), "couch-pi-chrome-"));
+	const profile = await mkdtemp(join(tmpdir(), "pi-couch-chrome-"));
 	const browser = spawn(
 		chromeBinary(),
 		[

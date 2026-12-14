@@ -7,7 +7,7 @@ Entry points: Present at the top of every tab within an active Session view.
 ```
 +-----------------------------------+
 | [<] fix-scanner-mtime [working][:]|
-|     ~/Dev/EstebanForge/couch-pi   |
+|     ~/Dev/EstebanForge/pi-couch   |
 +-----------------------------------+
 |[Chat*][Changes][Term][Files][Cmts]|
 +-----------------------------------+

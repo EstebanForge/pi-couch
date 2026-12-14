@@ -31,7 +31,7 @@ islands in internal/web/static/js/main.ts.
 | Stop button (working/blocked only) | yes | yes | overflow menu. |
 | Close session (confirm) | yes | yes | overflow menu + Konsta Dialog. |
 | Composer send with pending bubble | yes | yes | reconcile rules per plan; unknown never retries. |
-| Draft persistence per session | yes | yes | templ: textarea survives redirect; SPA: localStorage couch-pi.draft.<key>. |
+| Draft persistence per session | yes | yes | templ: textarea survives redirect; SPA: localStorage pi-couch.draft.<key>. |
 | Attachments (50MB, 10 cap, chips, path-in-prompt) | yes | yes | |
 | Model picker (catalog search + free-text pattern) | yes | yes | Konsta Sheet vs templ datalist. |
 | Thinking picker (7 levels) | yes | yes | |
@@ -49,7 +49,7 @@ islands in internal/web/static/js/main.ts.
 |---|---|---|---|
 | Diff list with +N/−M and labels | yes | yes | |
 | Per-file unified diff view | yes | yes | |
-| Line comment drafts (tray, legacy localStorage keys) | yes | yes | exact couch-pi-cmts:<key> format. |
+| Line comment drafts (tray, legacy localStorage keys) | yes | yes | exact pi-couch-cmts:<key> format. |
 | Send all (bullets into one prompt) | yes | yes | posts the legacy JSON route until cutover. |
 | Live diff refresh | yes | yes | templ: 3s hash-gated poll; SPA: /api/stream/changes reset events. |
 | Known-file / staged-only validation | yes | yes | shared apiChanges logic. |

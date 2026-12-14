@@ -21,14 +21,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/config"
-	"github.com/EstebanForge/couch-pi/internal/driver"
-	"github.com/EstebanForge/couch-pi/internal/pi"
-	"github.com/EstebanForge/couch-pi/internal/push"
-	"github.com/EstebanForge/couch-pi/internal/quotas"
-	"github.com/EstebanForge/couch-pi/internal/store"
-	"github.com/EstebanForge/couch-pi/internal/update"
-	"github.com/EstebanForge/couch-pi/internal/web"
+	"github.com/EstebanForge/pi-couch/internal/config"
+	"github.com/EstebanForge/pi-couch/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/push"
+	"github.com/EstebanForge/pi-couch/internal/quotas"
+	"github.com/EstebanForge/pi-couch/internal/store"
+	"github.com/EstebanForge/pi-couch/internal/update"
+	"github.com/EstebanForge/pi-couch/internal/web"
 )
 
 const defaultTail = 40
@@ -95,7 +95,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.I
 		Handler:           a.guard(stripTailscaleHeaders(a.auth(a.routes()))),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	logger.Info("couch-pi listening", "addr", cfg.Addr)
+	logger.Info("pi-couch listening", "addr", cfg.Addr)
 	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
 		return err
@@ -130,7 +130,7 @@ func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.I
 			return err
 		}
 		identSrv = &http.Server{Handler: a.guard(a.auth(a.routes())), ReadHeaderTimeout: 5 * time.Second}
-		logger.Info("couch-pi identity socket listening", "path", path)
+		logger.Info("pi-couch identity socket listening", "path", path)
 		go func() {
 			err := identSrv.Serve(idLn)
 			if !errors.Is(err, http.ErrServerClosed) {

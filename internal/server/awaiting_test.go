@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/pi-couch/internal/hc"
 )
 
 // The chrome lines come from a live pi /model picker (2026-10-13 probe)
@@ -35,7 +35,7 @@ func TestDialogOpenSignatures(t *testing.T) {
 		{"select counter", "  (3/25)", true},
 		{"pi select menu hint", "\x1b[2m↑↓ navigate  enter select  escape/ctrl+c cancel\x1b[0m", true},
 		{"pi input hint", "  enter submit  escape/ctrl+c cancel", true},
-		{"pi hint with footer below", "↑↓ navigate  enter select  escape/ctrl+c cancel\n~/Dev/EstebanForge/couch-pi\n55.5k/1.0M tokens", true},
+		{"pi hint with footer below", "↑↓ navigate  enter select  escape/ctrl+c cancel\n~/Dev/EstebanForge/pi-couch\n55.5k/1.0M tokens", true},
 		{"buried answered hint", "↑↓ navigate  enter select  escape/ctrl+c cancel\n" + strings.Repeat("some later transcript line\n", 8), false},
 		{"prose mentions enter and cancel", "you can press enter to select an option or escape to cancel at any time", false},
 		{"plain transcript", "The user asks to reply with just ok.\n", false},

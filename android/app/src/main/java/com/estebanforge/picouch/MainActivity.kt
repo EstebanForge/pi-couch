@@ -1,4 +1,4 @@
-package com.estebanforge.couchpi
+package com.estebanforge.picouch
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -55,7 +55,7 @@ import tsbridge.Tsbridge
 // card asks for it.
 class MainActivity : Activity() {
 
-    private val prefs by lazy { getSharedPreferences("couch-pi", Context.MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences("pi-couch", Context.MODE_PRIVATE) }
     private var web: WebView? = null
 
     // The configured server origin: the only URL allowed to render in
@@ -489,7 +489,7 @@ class MainActivity : Activity() {
             // header - percent-escape anything outside the token alphabet.
             val safe = token.filter { it.isLetterOrDigit() || it in "-_~=./" }
             if (safe.length != token.length) {
-                Log.w("couch-pi", "token carried unusable characters; cookie not set")
+                Log.w("pi-couch", "token carried unusable characters; cookie not set")
             } else {
                 manager.setCookie(origin, "picouch_token=$safe; Path=/; Secure; HttpOnly; SameSite=Lax")
             }
@@ -583,8 +583,8 @@ class MainActivity : Activity() {
         // cover), so the shell applies no padding of its own.
         web = view
         serverUrl = url
-        view.addJavascriptInterface(speech, "CouchPiSpeech")
-        view.addJavascriptInterface(haptics, "CouchPiHaptics")
+        view.addJavascriptInterface(speech, "PiCouchSpeech")
+        view.addJavascriptInterface(haptics, "PiCouchHaptics")
         setContentView(view)
         syncBackInvocation()
         @Suppress("DEPRECATION") // pre-35 devices; ignored on 35+
@@ -595,7 +595,7 @@ class MainActivity : Activity() {
     // Native dictation: the Android WebView ships no Web Speech API, so
     // the shell exposes the platform SpeechRecognizer to the page. Same
     // contract the web path offers: finals only, an end, an error. The
-    // page installs window.__couchPiDictation callbacks before start().
+    // page installs window.__piCouchDictation callbacks before start().
     private val speech = SpeechBridge()
     private val haptics = HapticsBridge()
 
@@ -732,12 +732,12 @@ class MainActivity : Activity() {
         private fun finish() {
             recognizer?.destroy()
             recognizer = null
-            web?.evaluateJavascript("window.__couchPiDictation&&window.__couchPiDictation.onEnd()", null)
+            web?.evaluateJavascript("window.__piCouchDictation&&window.__piCouchDictation.onEnd()", null)
         }
 
         private fun emit(fn: String, arg: String?) {
             val a = arg?.let { JSONObject.quote(it) } ?: ""
-            web?.evaluateJavascript("window.__couchPiDictation&&window.__couchPiDictation.$fn($a)", null)
+            web?.evaluateJavascript("window.__piCouchDictation&&window.__piCouchDictation.$fn($a)", null)
         }
     }
 
@@ -764,7 +764,7 @@ class MainActivity : Activity() {
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && lang != null) {
             speech.begin(lang)
         } else {
-            web?.evaluateJavascript("window.__couchPiDictation&&window.__couchPiDictation.onError()", null)
+            web?.evaluateJavascript("window.__piCouchDictation&&window.__piCouchDictation.onError()", null)
         }
     }
 
@@ -1016,15 +1016,15 @@ class MainActivity : Activity() {
         const val PREF_PROXY_PORT = "proxy_port"
         const val DEFAULT_PORT = 7831L
 
-        private const val TAG = "CouchPiSpeech"
+        private const val TAG = "PiCouchSpeech"
 
         // The error page's Reload navigates here; shouldOverrideUrlLoading
         // intercepts the scheme and re-kicks the native probe instead of
         // driving the WebView into a dead tunnel again.
-        const val PROBE_SCHEME = "couchpi-probe"
+        const val PROBE_SCHEME = "picouch-probe"
         const val PROBE_URL = "$PROBE_SCHEME://reload"
-        const val EMBEDDED_SCHEME = "couchpi-embedded"
+        const val EMBEDDED_SCHEME = "picouch-embedded"
         const val EMBEDDED_URL = "$EMBEDDED_SCHEME://setup"
-        const val WEB_TAG = "CouchPiWeb"
+        const val WEB_TAG = "PiCouchWeb"
     }
 }

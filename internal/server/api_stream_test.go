@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/pi-couch/internal/hc"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/pi"
 )
 
 // --- guard: the JSON reads must resist a rebound host too ---

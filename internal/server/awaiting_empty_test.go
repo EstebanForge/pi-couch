@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/pi-couch/internal/hc"
 )
 
 // The empty-editor fallback must not ride a single paint: right after

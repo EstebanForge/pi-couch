@@ -6,7 +6,7 @@ Amends: ADR-0011 (clause 3, the space-only adoption).
 
 ## Context
 
-ADR-0011 taught Couch Pi the herdr app's adoption contract: a terminal spawned with `herdr.space` + `herdr.tab` labels lands in that space's tab, and unlabeled terminals render nowhere in the app. Only two spawn paths attach labels — an explicit `space_id` create and a Quick flow whose label matches a space by name. The other paths spawn unplaced: a folder-only create (`resolveDir` default branch) and every session resume (`resumeSessionHC` passes nil). Live evidence from 2026-11-18 (`~/.local/state/herdr-core/default/terminals.json`): the phone's Couch list shows every session because it reads hc directly, but the desktop app showed only the labeled spawns. A phone-made session was invisible on the desk.
+ADR-0011 taught Pi Couch the herdr app's adoption contract: a terminal spawned with `herdr.space` + `herdr.tab` labels lands in that space's tab, and unlabeled terminals render nowhere in the app. Only two spawn paths attach labels — an explicit `space_id` create and a Quick flow whose label matches a space by name. The other paths spawn unplaced: a folder-only create (`resolveDir` default branch) and every session resume (`resumeSessionHC` passes nil). Live evidence from 2026-11-18 (`~/.local/state/herdr-core/default/terminals.json`): the phone's Couch list shows every session because it reads hc directly, but the desktop app showed only the labeled spawns. A phone-made session was invisible on the desk.
 
 ## Decision
 
@@ -30,4 +30,4 @@ The match therefore runs on the space's effective folder (`Space.Dir` in `intern
 
 ## Amendment: fresh tab per spawn (2026-12-06)
 
-Clause 5's "the first tab at spawn time is the target" no longer holds: Couch Pi sends `herdr.space` only (ADR-0011 amendment), so every spawn lands in a fresh tab of the owning space instead of splitting the first tab's pane. Clause 2's tab tie-break stays as deterministic ordering only, and a tabless deepest match now labels `herdr.space` instead of spawning unplaced.
+Clause 5's "the first tab at spawn time is the target" no longer holds: Pi Couch sends `herdr.space` only (ADR-0011 amendment), so every spawn lands in a fresh tab of the owning space instead of splitting the first tab's pane. Clause 2's tab tie-break stays as deterministic ordering only, and a tabless deepest match now labels `herdr.space` instead of spawning unplaced.

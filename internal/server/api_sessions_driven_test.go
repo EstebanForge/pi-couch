@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/pi"
 )
 
 // streamHCApp is the stream fixture over an hc fake: watcher live,

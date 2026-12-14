@@ -12,7 +12,7 @@ The examples under test/examples are numbered and each demonstrates one capabili
 
 ## How agents run here today
 
-Three processes. pi runs the agent: it owns the model loop, tools, context, compaction, and appends each completed entry to a JSONL session file under ~/.pi/agent/sessions/. herdr drives pi sessions: start, prompt, keys, pane reads, agent status over its socket (protocol 22, pinned). Couch Pi observes: it scans and tails the session files, streams them to the phone as SSE, detects blocked dialogs (bridge extension plus a pane regex), answers them by re-reading the pane and sending keys, and pushes on status changes (ADR-0005). Steering rides on pi's queue mode; the wire has one verb, agent.prompt (ADR-0001, PLAN.md D4).
+Three processes. pi runs the agent: it owns the model loop, tools, context, compaction, and appends each completed entry to a JSONL session file under ~/.pi/agent/sessions/. herdr drives pi sessions: start, prompt, keys, pane reads, agent status over its socket (protocol 22, pinned). Pi Couch observes: it scans and tails the session files, streams them to the phone as SSE, detects blocked dialogs (bridge extension plus a pane regex), answers them by re-reading the pane and sending keys, and pushes on status changes (ADR-0005). Steering rides on pi's queue mode; the wire has one verb, agent.prompt (ADR-0001, PLAN.md D4).
 
 ## What a move would replace
 
@@ -30,7 +30,7 @@ The real gain is the middle column's honesty: dispositions, placements and appro
 
 ## Crash behavior
 
-Today. A couch-pi crash is a non-event: agents live in pi under herdr, and on restart we rescan the session files and re-arm the push watchers. The dangerous crash is the pi agent mid-turn. The session file holds completed entries only, so the streaming partial is lost, and a tool that was executing leaves effects with no record. Recovery is a human typing continue, and whether the half-run tool runs twice depends on the tool, not on any system.
+Today. A pi-couch crash is a non-event: agents live in pi under herdr, and on restart we rescan the session files and re-arm the push watchers. The dangerous crash is the pi agent mid-turn. The session file holds completed entries only, so the streaming partial is lost, and a tool that was executing leaves effects with no record. Recovery is a human typing continue, and whether the half-run tool runs twice depends on the tool, not on any system.
 
 Pi Durable. test/examples/13-recovery.ts is the exact story: a task closed after printing tick 2 but before saving its checkpoint. On reopen, nothing to restart by hand; tick 2 runs again because its outcome was never saved, but its memo says it was already printed, so it does not print twice. spec.md section 5.2 names the discipline the effect sandwich: commit intent, perform the external effect, commit the outcome. Reopening in an intent phase means the effect may have happened; the phase handler retries safely, polls an external handle, or records the interruption. Generation-level equivalents live in test/harness-generation-recovery.test.ts: preparation interrupted before its commit reruns; a request interrupted before any partial resends without repeating the preparation; a retry backoff resumes after reopen.
 
@@ -66,6 +66,6 @@ The inbox disposition as the composer contract: POST /api/sessions/{key}/prompt 
 
 ## Verdict
 
-Do not move now. The gain is real and sits exactly in our weak spots: legible steering, structured approvals instead of regex on a pane, crash-resumable turns with honest tool rerun semantics. The price is the terminal surface, pi-parity, the just-stabilized integration layer, and an unstable API. Today's couch-pi crash story is fine; only the agent-mid-turn crash is ugly, and it is tolerable for a phone-driven workflow.
+Do not move now. The gain is real and sits exactly in our weak spots: legible steering, structured approvals instead of regex on a pane, crash-resumable turns with honest tool rerun semantics. The price is the terminal surface, pi-parity, the just-stabilized integration layer, and an unstable API. Today's pi-couch crash story is fine; only the agent-mid-turn crash is ugly, and it is tolerable for a phone-driven workflow.
 
 Re-evaluate when any of these flips: pi-durable ships a stable release tag; pi itself adopts the durable storage format (which would make session history portable); the terminal need disappears from the product; or steering-via-queue-mode starts biting users in practice.

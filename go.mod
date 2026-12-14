@@ -1,4 +1,4 @@
-module github.com/EstebanForge/couch-pi
+module github.com/EstebanForge/pi-couch
 
 go 1.27.1
 

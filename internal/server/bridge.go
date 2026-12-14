@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The couch-pi bridge extension (extensions/couch-pi-bridge.ts) posts
+// The pi-couch bridge extension (extensions/pi-couch-bridge.ts) posts
 // pi's ui_prompt_start / ui_prompt_end events here so the phone can
 // show which dialog pi is waiting on - herdr carries the blocked
 // status but drops the label. Fire-and-forget on the extension side:

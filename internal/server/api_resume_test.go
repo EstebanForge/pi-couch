@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/pi"
 )
 
 func postResume(t *testing.T, a *app, key, body string) *httptest.ResponseRecorder {
@@ -164,7 +164,7 @@ func TestSessionResumeFallbackHomeStaysUnlabeled(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	a, path := resumeApp(t, "/tmp/couchpi-gone-project")
+	a, path := resumeApp(t, "/tmp/picouch-gone-project")
 	drv, f := startHCFake(t, "/x/driving-something-else.jsonl")
 	f.mu.Lock()
 	f.snap = func() []map[string]any { return nil }

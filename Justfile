@@ -1,7 +1,7 @@
 default:
     @just --list
 
-# Build web SPA and Go binary to bin/couch-pi
+# Build web SPA and Go binary to bin/pi-couch
 build:
     ./scripts/build.sh
 

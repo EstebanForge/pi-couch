@@ -79,7 +79,7 @@ func runAgyQuota(bin string) ([]WindowQuota, error) {
 // a sign-in browser; from the service there is nobody to approve it and the
 // spawn is pure noise.
 func newOpenerGuard() string {
-	dir, err := os.MkdirTemp("", "couchpi-agy-")
+	dir, err := os.MkdirTemp("", "picouch-agy-")
 	if err != nil {
 		return ""
 	}

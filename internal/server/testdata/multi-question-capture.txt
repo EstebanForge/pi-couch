@@ -2,7 +2,7 @@
      print('CAPTURED and escaped')
  else:
      print('NO DIALOG SEEN; last pane saved to /tmp/mq-last.txt')
- EOF (yield 35.0s · cwd: ~/Dev/EstebanForge/couch-pi)
+ EOF (yield 35.0s · cwd: ~/Dev/EstebanForge/pi-couch)
 
  elapsed 1.9s · session_id=1352 · log: /tmp/pi-unified-exec-1352-1b101eba.log
 
@@ -25,6 +25,6 @@
 
 
 
-~/Dev/EstebanForge/couch-pi (main)
+~/Dev/EstebanForge/pi-couch (main)
 ↑33M ↓1.2M R546M CH99.8% $16.229 22.3%/1.0M (auto)                                                           (zai) glm-5.3-flash • high
 💻 example-box 🧠 unified-exec: 1 session running

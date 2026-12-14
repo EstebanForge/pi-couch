@@ -6,13 +6,13 @@ Related: 0007 (bridge extension pattern), 0011 (one driver, herdr app document),
 
 ## Context
 
-ADR-0017 gave agents a declared `artifact` tool whose output the phone and tablet read through the Couch Pi panel. Desktop review was the gap: the Mac runs the Herdr window while sessions, stores and repos live on the Linux box. jchen0824/herdr-mods ships an artifacts mod (a hub listing a store at `~/.herdr/artifacts` with versions, statuses, comment threads and a browser review page), and it almost fits, but its wiring assumes agent, store, CLI and review server share one machine: the mod execs the CLI locally, watches the store folder for changes, and spawns the review server with `hc run --bg`. On this topology none of that holds — `hc` does not even exist on the Mac (`hc machine ls` is empty on the core too; machine names live in the app's own state), and the review server's content port is random per start with the page's Host header pinned to it, so no static forward can carry its frames.
+ADR-0017 gave agents a declared `artifact` tool whose output the phone and tablet read through the Pi Couch panel. Desktop review was the gap: the Mac runs the Herdr window while sessions, stores and repos live on the Linux box. jchen0824/herdr-mods ships an artifacts mod (a hub listing a store at `~/.herdr/artifacts` with versions, statuses, comment threads and a browser review page), and it almost fits, but its wiring assumes agent, store, CLI and review server share one machine: the mod execs the CLI locally, watches the store folder for changes, and spawns the review server with `hc run --bg`. On this topology none of that holds — `hc` does not even exist on the Mac (`hc machine ls` is empty on the core too; machine names live in the app's own state), and the review server's content port is random per start with the page's Host header pinned to it, so no static forward can carry its frames.
 
 Esteban set the direction: keep jchen's mod as the baseline, adapt our side, and treat the result as a fork we own (no upstream requests).
 
 ## Decisions
 
-1. **One store, on the artifacts machine, reached only through the CLI.** The store stays at the default `~/.herdr/artifacts` on zenless; nothing ever sets `HERDR_ARTIFACTS_HOME`. The store format is unreleased, so the CLI is the only stable contract: the publish shim in `extensions/couch-pi-artifacts.ts` shells out to `herdr-artifact publish` (execFile, args array, no shell, 30s timeout, best-effort — publish can never fail the panel reply) and never writes store files. Publishing is opt-in per artifact call; the panel always gets its own bytes.
+1. **One store, on the artifacts machine, reached only through the CLI.** The store stays at the default `~/.herdr/artifacts` on zenless; nothing ever sets `HERDR_ARTIFACTS_HOME`. The store format is unreleased, so the CLI is the only stable contract: the publish shim in `extensions/pi-couch-artifacts.ts` shells out to `herdr-artifact publish` (execFile, args array, no shell, 30s timeout, best-effort — publish can never fail the panel reply) and never writes store files. Publishing is opt-in per artifact call; the panel always gets its own bytes.
 
 2. **Stable ids come from stable paths.** The CLI derives artifact identity from the source path, so the shim publishes html and images from their panel store files and keeps markdown at `/tmp/pi-couch-artifacts/<slug>.md` (dir 0700, file rewritten 0600). Republishing unchanged content is a no-op (`unchanged since vN`); a change bumps the version, and `send`'s `publish --resolves` instruction names a path that still exists.
 
@@ -30,6 +30,6 @@ Esteban set the direction: keep jchen's mod as the baseline, adapt our side, and
 
 - The whole stack rides an unreleased prototype. The pin is ccb1f3bf plus the patch; a CLI update means re-running the patch's apply.sh, restarting the unit, and expecting format drift.
 - An artifact's html frame runs in the 7502 origin and can read sibling artifacts same-origin (no iframe sandbox upstream). Accepted for v1 on loopback.
-- The three surfaces (phone panel, Herdr side panel, browser review page) read one store. A later Couch Pi artifacts panel over the same store needs no new publishing path.
+- The three surfaces (phone panel, Herdr side panel, browser review page) read one store. A later Pi Couch artifacts panel over the same store needs no new publishing path.
 - Publishing stays best-effort: a dead CLI or busy machine costs the agent its Herdr copy, never its panel artifact or its transcript entry.
 - The Mac forward is operator-installed and -bootstrapped; until it exists, the mod works fully (list, comments, send) except Review live, whose error names the missing half.

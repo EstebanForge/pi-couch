@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
 // Wire frame kinds (herdr-core wire.rs).
@@ -76,7 +76,7 @@ func (c *Client) helloFramed(ctx context.Context, conn net.Conn) error {
 		return err
 	}
 	hello, _ := json.Marshal(map[string]any{
-		"jsonrpc": "2.0", "id": fmt.Sprintf("couch-pi-attach-%d", c.seq.Add(1)),
+		"jsonrpc": "2.0", "id": fmt.Sprintf("pi-couch-attach-%d", c.seq.Add(1)),
 		"method": "hello", "params": map[string]any{"framed": true},
 	})
 	if _, err := conn.Write(append(hello, '\n')); err != nil {

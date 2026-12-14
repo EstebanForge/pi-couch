@@ -1,10 +1,10 @@
 // Native and web haptics bridge.
-// When running in the Android APK, delegates directly to CouchPiHaptics
+// When running in the Android APK, delegates directly to PiCouchHaptics
 // (view.performHapticFeedback). In standard browsers, falls back to navigator.vibrate.
 
 declare global {
 	interface Window {
-		CouchPiHaptics?: {
+		PiCouchHaptics?: {
 			tick: () => void;
 			confirm: () => void;
 			longPress: () => void;
@@ -13,8 +13,8 @@ declare global {
 }
 
 export function hapticTick(): void {
-	if (typeof window !== "undefined" && window.CouchPiHaptics?.tick) {
-		window.CouchPiHaptics.tick();
+	if (typeof window !== "undefined" && window.PiCouchHaptics?.tick) {
+		window.PiCouchHaptics.tick();
 		return;
 	}
 	if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
@@ -23,8 +23,8 @@ export function hapticTick(): void {
 }
 
 export function hapticConfirm(): void {
-	if (typeof window !== "undefined" && window.CouchPiHaptics?.confirm) {
-		window.CouchPiHaptics.confirm();
+	if (typeof window !== "undefined" && window.PiCouchHaptics?.confirm) {
+		window.PiCouchHaptics.confirm();
 		return;
 	}
 	if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
@@ -33,8 +33,8 @@ export function hapticConfirm(): void {
 }
 
 export function hapticLongPress(): void {
-	if (typeof window !== "undefined" && window.CouchPiHaptics?.longPress) {
-		window.CouchPiHaptics.longPress();
+	if (typeof window !== "undefined" && window.PiCouchHaptics?.longPress) {
+		window.PiCouchHaptics.longPress();
 		return;
 	}
 	if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/pi-couch/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/hc"
 )
 
 // Spaces (ADR-0011) replace the herdr workspaces across the create
@@ -610,7 +610,7 @@ func TestAPIAgentsRequirePrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, err := os.MkdirTemp(home, "couchpi-fab-*")
+	dir, err := os.MkdirTemp(home, "picouch-fab-*")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -707,7 +707,7 @@ func TestAPIAgentsRejectsBadModelThinking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, err := os.MkdirTemp(home, "couchpi-fab-*")
+	dir, err := os.MkdirTemp(home, "picouch-fab-*")
 	if err != nil {
 		t.Fatal(err)
 	}

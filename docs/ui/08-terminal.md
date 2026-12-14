@@ -69,7 +69,7 @@ Git service: Not used directly by terminal.
 
 ## Edge Cases
 
-Backgrounding and SSE death: Mobile browser backgrounds drop SSE connections immediately. Upon return to foreground, Couch Pi reconnects the observe attach; the first `size` frame repaints the real grid.
+Backgrounding and SSE death: Mobile browser backgrounds drop SSE connections immediately. Upon return to foreground, Pi Couch reconnects the observe attach; the first `size` frame repaints the real grid.
 Paste safety: The composer's writer attach never appends Enter, so a pasted multi-line draft sits in pi's editor unsubmitted. This is the same verb the dialog card uses to rewrite pi's editor buffer (ADR-0012).
 hc resync: A core resync surfaces as a `reset` SSE frame; the client reconnects and repaints from the next `size` frame. Not an error.
 Missing Workdir or Repo: Terminal opens on the session's hc terminal regardless of repo state; a missing repo does not prevent terminal access.

@@ -152,7 +152,7 @@ func TestRunAgyQuotaRunsBehindTheOpenerGuard(t *testing.T) {
 	if len(windows) != 1 {
 		t.Fatalf("windows = %d, want 1", len(windows))
 	}
-	if !strings.Contains(windows[0].Label, "couchpi-agy-") {
+	if !strings.Contains(windows[0].Label, "picouch-agy-") {
 		t.Fatalf("label = %q, want the guard directory's open stub", windows[0].Label)
 	}
 }

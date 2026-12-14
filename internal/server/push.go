@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/EstebanForge/couch-pi/internal/store"
+	"github.com/EstebanForge/pi-couch/internal/store"
 )
 
 // pushServiceHosts is the allowlist of push services the server relays

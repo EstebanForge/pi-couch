@@ -1,4 +1,4 @@
-module github.com/EstebanForge/couch-pi/android/tsnet
+module github.com/EstebanForge/pi-couch/android/tsnet
 
 go 1.27.4
 

@@ -42,7 +42,7 @@ var rex1Prefix = []byte("\x1b_rex1;")
 
 // IsRex1Control reports whether a data frame is an in-band rex1
 // control sequence rather than terminal output. xterm.js ignores APC
-// frames silently, but Couch Pi filters them before the pane anyway.
+// frames silently, but Pi Couch filters them before the pane anyway.
 func IsRex1Control(frame []byte) bool {
 	return bytes.HasPrefix(frame, rex1Prefix)
 }

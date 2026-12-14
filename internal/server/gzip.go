@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/EstebanForge/couch-pi/internal/web"
+	"github.com/EstebanForge/pi-couch/internal/web"
 )
 
 type gzipMode int

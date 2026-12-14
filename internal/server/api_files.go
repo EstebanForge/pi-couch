@@ -11,8 +11,8 @@ import (
 	"path"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/browse"
-	"github.com/EstebanForge/couch-pi/internal/git"
+	"github.com/EstebanForge/pi-couch/internal/browse"
+	"github.com/EstebanForge/pi-couch/internal/git"
 )
 
 // changeFile is the wire shape of one git.FileChange row.

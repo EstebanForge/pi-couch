@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
 // The home FAB's create flow: pick a folder (or a space), write a

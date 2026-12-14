@@ -1,4 +1,4 @@
-package com.estebanforge.couchpi
+package com.estebanforge.picouch
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -16,11 +16,11 @@ val signingProps = Properties().apply {
 }
 
 android {
-    namespace = "com.estebanforge.couchpi"
+    namespace = "com.estebanforge.picouch"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.estebanforge.couchpi"
+        applicationId = "com.estebanforge.picouch"
         minSdk = 32
         targetSdk = 35
         versionCode = 21
@@ -57,6 +57,6 @@ android {
 }
 
 dependencies {
-	implementation(files("libs/couchtsnet.aar"))
+	implementation(files("libs/picouchtsnet.aar"))
     testImplementation("junit:junit:4.13.2")
 }

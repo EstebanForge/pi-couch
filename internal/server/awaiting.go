@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
 // The awareness slice: while pi sits in a blocking extension dialog

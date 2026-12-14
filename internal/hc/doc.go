@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
 // appDocName is the document the herdr desktop app keeps per machine:
-// its spaces, tabs and pane splits (ADR-0011). Couch Pi reads it and
+// its spaces, tabs and pane splits (ADR-0011). Pi Couch reads it and
 // never writes it: doc.set is newest-wins with no merge, so a write
 // here could clobber the app's own edits.
 const appDocName = "herdr-app"
@@ -18,7 +18,7 @@ const appDocName = "herdr-app"
 // Space is one space from the herdr-app document.
 type Space = driver.Space
 
-// docTab is the slice of a doc tab Couch Pi needs.
+// docTab is the slice of a doc tab Pi Couch needs.
 type docTab struct {
 	ID   string     `json:"id"`
 	Root docTabRoot `json:"root"`

@@ -1,5 +1,5 @@
 // Server dictation: record a clip locally, transcribe it through the
-// couch-pi sidecar (Parakeet v3, batch). This is the preferred engine
+// pi-couch sidecar (Parakeet v3, batch). This is the preferred engine
 // everywhere the endpoint answers; the Web Speech and Android native
 // bridges in dictate.ts are fallbacks for deployments without it.
 //

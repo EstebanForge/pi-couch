@@ -18,7 +18,7 @@ a status, and prefers the bridge over the pane.
 ADR-0007 exists because pane regexes are guesses; the dialog bridge
 listens to pi's own `ui_prompt` events instead. Do the same here:
 check whether pi's extension API exposes retry / rate-limit / provider
-error events (the same surface `couch-pi-bridge.ts` uses). If yes,
+error events (the same surface `pi-couch-bridge.ts` uses). If yes,
 extend the bridge: on a limit event it POSTs kind + model + reset
 time to a new `/api/bridge/limit` endpoint, same shape as the dialog
 bridge. The pane-regex detector below is the fallback only, and if it
@@ -102,7 +102,7 @@ push is a separate small component in the server package:
 
 `go vet`, `gofmt -l`, `go test ./...`, `tsc`, `biome`, `vitest`;
 `CONTEXT.md` gains the flag term; if the bridge path wins,
-`extensions/couch-pi-bridge.ts` gains the listener and the symlink
+`extensions/pi-couch-bridge.ts` gains the listener and the symlink
 note in AGENTS.md still applies (agents started before the edit run
 old bridge code until restarted).
 

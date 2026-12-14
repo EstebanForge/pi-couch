@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
-	"github.com/EstebanForge/couch-pi/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/hc"
+	"github.com/EstebanForge/pi-couch/internal/pi"
 )
 
 // hcFakeCore serves hc's JSON-RPC over a unix socket: one reply per

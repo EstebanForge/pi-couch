@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
 // ErrUnsynced marks a temporary core resync; callers must retry,

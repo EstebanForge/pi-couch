@@ -41,7 +41,7 @@ Overall verdict: the architecture is sound. No critical production security issu
 
 - [x] **Status: completed 2026-11-06**
 - Verification: the speech result log now records only state and text length; `./gradlew assembleDebug` passes.
-- Location: `android/app/src/main/java/com/estebanforge/couchpi/MainActivity.kt:431`
+- Location: `android/app/src/main/java/com/estebanforge/picouch/MainActivity.kt:431`
 - Finding: `Log.i(TAG, "results: wanting=$wanting text=${text?.take(40)}")` writes the first 40 characters of each dictated response to Logcat. Dictated prompts can contain private code, credentials, or client information.
 - Fix: log recognition state and result length, never the dictated text.
 - Acceptance: final and partial speech logs contain no recognized prompt content; non-content diagnostics remain available.
@@ -85,7 +85,7 @@ Overall verdict: the architecture is sound. No critical production security issu
 
 - [x] **Status: completed 2026-11-06**
 - Verification: the generic lifecycle overload is gone. A mutation adding `pi.on("rpiv:ask-user:prompt", ...)` fails with TS2769, the valid bridge typechecks through `extensions/tsconfig.json`, and `web npm run check` runs that gate locally and in release CI.
-- Locations: `extensions/couch-pi-bridge.ts:55-61`, `web/tsconfig.json:20`, `scripts/ci.sh`
+- Locations: `extensions/pi-couch-bridge.ts:55-61`, `web/tsconfig.json:20`, `scripts/ci.sh`
 - Finding: the local `ExtensionAPI` retains a generic `pi.on(event: string, ...)` overload, so TypeScript would accept another incorrect `pi.on("rpiv:...")` subscription even though cross-extension events require `pi.events.on`. The extension also sits outside the normal TypeScript project's `include` set, so regular `tsc` does not check it.
 - Fix: remove the generic lifecycle `on` overload. Add a dedicated extension TypeScript configuration and run it in CI. Keep the existing runtime event-bus regression tests.
 - Acceptance: the incorrect lifecycle subscription form fails type checking; current valid event-bus listeners pass; the extension typecheck is a CI gate.
@@ -95,7 +95,7 @@ Overall verdict: the architecture is sound. No critical production security issu
 
 - [x] **Status: completed 2026-11-06**
 - Verification: `dial` now only builds its payload over `postBridge`, leaving one request, authentication, timeout, and warning path. All 11 bridge runtime tests pass, including exact dialog and ask endpoint URL assertions.
-- Location: `extensions/couch-pi-bridge.ts:111-139,174-203`
+- Location: `extensions/pi-couch-bridge.ts:111-139,174-203`
 - Finding: `postBridge` and `dial` repeat request construction, headers, timeout, rejection logging, and failure handling. Authorization header construction also has a second copy inside `dial`.
 - Fix: make `dial` a small payload builder over `postBridge`. Keep one request and warning path.
 - Acceptance: no behavioral change; one shared request implementation remains; existing bridge tests pass.

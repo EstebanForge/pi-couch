@@ -1,10 +1,10 @@
-// couch-pi bridge: surface pi's blocking dialogs as herdr blocked state,
-// and carry each dialog's kind and title to Couch Pi by direct dial so
+// pi-couch bridge: surface pi's blocking dialogs as herdr blocked state,
+// and carry each dialog's kind and title to Pi Couch by direct dial so
 // the phone can show which dialog pi waits on (herdr drops the label).
 // The rpiv ask_user_question questionnaire rides a second relay
 // (ADR-0009): its rpiv:ask-user:prompt event carries the questions, and
 // the inbound rpiv:ask-user:answer event lets the phone answer without
-// a keystroke; this extension polls Couch Pi for pending answers while
+// a keystroke; this extension polls Pi Couch for pending answers while
 // a questionnaire is open and re-emits them on pi's event bus.
 //
 // API-only by design (ADR-0007): this extension listens to pi's typed
@@ -12,7 +12,7 @@
 // pi's event bus as the herdr:blocked event that herdr's own managed
 // integration (herdr-agent-state.ts) already consumes and forwards via
 // pane.report_agent, and POSTs {phase, kind, title, id, session_path} to
-// Couch Pi's /api/bridge/dialog. The id is generated here per dialog so
+// Pi Couch's /api/bridge/dialog. The id is generated here per dialog so
 // the phone's answer endpoint can refuse keys into a replaced dialog.
 // It never mutates pi objects, never answers dialogs by itself, and
 // degrades silently when events are absent.
@@ -91,9 +91,9 @@ const REX_BLOCK = process.env.REX_BLOCK;
 const underHerdr = HERDR_ENV === "1" && !!PANE_ID;
 const underHC = !!HC_TERMINAL_ID && !!HC_TERMINAL_SOCKET;
 const underRex = !!REX_BLOCK || process.env.TERM_PROGRAM === "rex";
-// Couch Pi's loopback listener. Fire-and-forget: dialogs surface when
+// Pi Couch's loopback listener. Fire-and-forget: dialogs surface when
 // the server is up, and vanish by TTL when it is not.
-const COUCHPI_URL = process.env.COUCHPI_URL || "http://127.0.0.1:8090";
+const PICOUCH_URL = process.env.PICOUCH_URL || "http://127.0.0.1:8090";
 
 let accessToken: string | undefined;
 let tokenLookedUp = false;
@@ -120,7 +120,7 @@ function accessTokenForDial(): string {
 	return accessToken ?? "";
 }
 
-// Ask relay (ADR-0009): the extension polls Couch Pi for a pending
+// Ask relay (ADR-0009): the extension polls Pi Couch for a pending
 // phone answer while a questionnaire is open and re-emits it on pi's
 // event bus. One poll tick of latency per answer.
 const ASK_POLL_MS = 700;
@@ -158,7 +158,7 @@ function askAnswerForRpiv(wire: AskAnswerWireShape): Record<string, unknown> {
 // Dialogs surface while the server is up; failures warn once.
 function postBridge(path: string, body: unknown): void {
 	try {
-		fetch(`${COUCHPI_URL}${path}`, {
+		fetch(`${PICOUCH_URL}${path}`, {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",
@@ -170,13 +170,13 @@ function postBridge(path: string, body: unknown): void {
 			.then((res) => {
 				if (!res.ok && !warned) {
 					warned = true;
-					console.error(`couch-pi bridge: POST rejected (HTTP ${res.status}); check PICOUCH_ACCESS_TOKEN`);
+					console.error(`pi-couch bridge: POST rejected (HTTP ${res.status}); check PICOUCH_ACCESS_TOKEN`);
 				}
 			})
 			.catch(() => {
 				if (!warned) {
 					warned = true;
-					console.error("couch-pi bridge: cannot reach the server; dialogs surface only while it is up");
+					console.error("pi-couch bridge: cannot reach the server; dialogs surface only while it is up");
 				}
 			});
 	} catch {
@@ -187,7 +187,7 @@ function postBridge(path: string, body: unknown): void {
 // One poll tick: the pending phone answer, or undefined when the
 // server has none (204) or cannot be reached.
 async function fetchAskAnswer(toolCallID: string): Promise<unknown> {
-	const res = await fetch(`${COUCHPI_URL}/api/bridge/ask/answer?tool_call_id=${encodeURIComponent(toolCallID)}`, {
+	const res = await fetch(`${PICOUCH_URL}/api/bridge/ask/answer?tool_call_id=${encodeURIComponent(toolCallID)}`, {
 		headers: authHeaders(),
 		signal: AbortSignal.timeout(1500),
 	});
@@ -221,7 +221,7 @@ let labelWarned = false;
 function warnLabel(): void {
 	if (labelWarned) return;
 	labelWarned = true;
-	console.error("couch-pi bridge: cannot reach the hc socket; the pi.session label stays stale until the next session start");
+	console.error("pi-couch bridge: cannot reach the hc socket; the pi.session label stays stale until the next session start");
 }
 
 // Under hc the terminal finds its session by the pi.session label (the
@@ -268,7 +268,7 @@ function labelRexBlock(sessionPath: string | undefined): void {
 	}
 }
 
-export default function couchPiBridge(pi: ExtensionAPI) {
+export default function piCouchBridge(pi: ExtensionAPI) {
 	// Sensor only for driver-run TUI sessions: herdr's extension owns
 	// the same gate, and dialogs never fire without a UI anyway.
 	if (!underHerdr && !underHC && !underRex) {
@@ -375,7 +375,7 @@ export default function couchPiBridge(pi: ExtensionAPI) {
 
 	// rpiv ask_user_question relay (ADR-0009). The prompt event carries
 	// the questions; the inbound answer event answers without keys; the
-	// result event carries the verdict back to Couch Pi. These are
+	// result event carries the verdict back to Pi Couch. These are
 	// cross-extension event-bus channels, NOT pi lifecycle events:
 	// pi.on only registers lifecycle handlers, so they must ride
 	// pi.events.on or they never fire.
@@ -420,8 +420,8 @@ export default function couchPiBridge(pi: ExtensionAPI) {
 	// Rewind relay (ADR-0010): the server fires this command through the
 	// prompt path and pi performs the branch itself; the bridge only
 	// validates the target and reports the outcome.
-	pi.registerCommand("couchpi-rewind", {
-		description: "Couch Pi: rewind to before a sent user message",
+	pi.registerCommand("picouch-rewind", {
+		description: "Pi Couch: rewind to before a sent user message",
 		handler: async (args, ctx) => {
 			const id = args.trim();
 			const report = (ok: boolean, reason?: string): void => {

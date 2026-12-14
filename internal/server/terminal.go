@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
 func (a *app) streamTerminal(w http.ResponseWriter, r *http.Request) {

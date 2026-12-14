@@ -78,7 +78,7 @@ func stageChecksum(t *testing.T, tag, token, serveBody, checksumOverride string)
 func stageState(t *testing.T, tag, token, serveBody, checksumOverride, stateDir string) stageOut {
 	t.Helper()
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "couch-pi")
+	bin := filepath.Join(dir, "pi-couch")
 	if err := os.WriteFile(bin, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestCheckSwapsAndRestarts(t *testing.T) {
 		t.Fatalf("marker = %s", raw)
 	}
 	// Leftover temp files mean a leak on some path.
-	leftovers, _ := filepath.Glob(filepath.Dir(out.bin) + "/.couch-pi-new-*")
+	leftovers, _ := filepath.Glob(filepath.Dir(out.bin) + "/.pi-couch-new-*")
 	if len(leftovers) != 0 {
 		t.Fatalf("temp file leak: %v", leftovers)
 	}
@@ -170,7 +170,7 @@ func TestCheckAbortsWhenProbeFails(t *testing.T) {
 	if len(*out.restarted) != 0 {
 		t.Fatalf("restarted despite bad probe")
 	}
-	leftovers, _ := filepath.Glob(filepath.Dir(out.bin) + "/.couch-pi-new-*")
+	leftovers, _ := filepath.Glob(filepath.Dir(out.bin) + "/.pi-couch-new-*")
 	if len(leftovers) != 0 {
 		t.Fatalf("temp file leak after failed probe: %v", leftovers)
 	}
@@ -183,7 +183,7 @@ func TestRestartPathResolvedOnce(t *testing.T) {
 	out := stage(t, "9.9.9", "", fakeBinaryNew)
 	binaryPath = func() string { return out.bin }
 	u := New(testLogger(), "0.1.45", "", t.TempDir())
-	binaryPath = func() string { return "/gone/couch-pi (deleted)" }
+	binaryPath = func() string { return "/gone/pi-couch (deleted)" }
 	prevRestart := restart
 	rec := &[]string{}
 	restart = func(path string) error { *rec = append(*rec, path); return nil }
@@ -197,7 +197,7 @@ func TestRestartPathResolvedOnce(t *testing.T) {
 
 func TestCheckAbortsWhenBackupFails(t *testing.T) {
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "couch-pi")
+	bin := filepath.Join(dir, "pi-couch")
 	if err := os.WriteFile(bin, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestCheckAbortsWhenBackupFails(t *testing.T) {
 	if string(got) != "old-binary" {
 		t.Fatalf("binary touched despite backup failure: %q", string(got))
 	}
-	leftovers, _ := filepath.Glob(dir + "/.couch-pi-new-*")
+	leftovers, _ := filepath.Glob(dir + "/.pi-couch-new-*")
 	if len(leftovers) != 0 {
 		t.Fatalf("temp file leak on backup failure: %v", leftovers)
 	}
@@ -418,7 +418,7 @@ func TestRecoverBootArmsThenClears(t *testing.T) {
 // updater must never chase it again.
 func TestRolledBackTagIsRejected(t *testing.T) {
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "couch-pi")
+	bin := filepath.Join(dir, "pi-couch")
 	if err := os.WriteFile(bin, []byte("bad"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -455,7 +455,7 @@ func TestRolledBackTagIsRejected(t *testing.T) {
 
 func TestRecoverBootRollsBackSecondBoot(t *testing.T) {
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "couch-pi")
+	bin := filepath.Join(dir, "pi-couch")
 	if err := os.WriteFile(bin, []byte("bad"), 0o755); err != nil {
 		t.Fatal(err)
 	}

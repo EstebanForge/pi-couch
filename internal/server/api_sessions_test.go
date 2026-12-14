@@ -9,14 +9,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/EstebanForge/couch-pi/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/pi"
 )
 
 // apiSessionsFixture builds an index over one real-shaped session file.
 func apiSessionsFixture(t *testing.T) *pi.Index {
 	t.Helper()
 	dir := t.TempDir()
-	sub := filepath.Join(dir, "--tmp-couchpi-web--")
+	sub := filepath.Join(dir, "--tmp-picouch-web--")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}

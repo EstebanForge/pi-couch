@@ -38,14 +38,14 @@ Releases carry compiled binaries, so most people just grab one from the [release
 
 ```sh
 ./scripts/build.sh              # builds the SPA, then the binary
-bin/couch-pi --addr 127.0.0.1:8090
+bin/pi-couch --addr 127.0.0.1:8090
 curl localhost:8090/healthz     # ok
 ```
 
 Two wiring steps. First, the dialog bridge (pi loads extensions at agent start, so restart your agents after linking it):
 
 ```sh
-ln -sf $PWD/extensions/couch-pi-bridge.ts ~/.pi/agent/extensions/couch-pi-bridge.ts
+ln -sf $PWD/extensions/pi-couch-bridge.ts ~/.pi/agent/extensions/pi-couch-bridge.ts
 ```
 
 Second, [werlang/herdr-space-actions](https://github.com/werlang/herdr-space-actions), a mod suite for the herdr desktop app. A herdr space stays alive only while it holds a tab; close the last one and the space is gone. The suite adds a Pin control to the space list: pinned spaces keep an empty launcher tab when everything closes, so the set you build from the desk survives restarts and stray exits. Install is copy the mods into the app and point your layout's space block at the clone; the repo's README walks through it.
@@ -56,7 +56,7 @@ One more I'd add: [@tangentyh/pi-auto-rename](https://www.npmjs.com/package/@tan
 pi install npm:@tangentyh/pi-auto-rename
 ```
 
-Last, the service. `systemd/couch-pi.service` is a user unit on Linux: copy it to `~/.config/systemd/user/`, then `systemctl --user daemon-reload && systemctl --user enable --now couch-pi`.
+Last, the service. `systemd/pi-couch.service` is a user unit on Linux: copy it to `~/.config/systemd/user/`, then `systemctl --user daemon-reload && systemctl --user enable --now pi-couch`.
 
 ### Serving it over Tailscale
 
@@ -80,7 +80,7 @@ cp pi-couch.example.toml ~/.config/pi-couch/config.toml
 origin = "https://yourbox.your-tailnet.ts.net:48443"
 ```
 
-Restart the service if it was already up (`systemctl --user restart couch-pi`), and the box is done.
+Restart the service if it was already up (`systemctl --user restart pi-couch`), and the box is done.
 
 For the phone, grab the signed APK from the [releases](https://github.com/EstebanForge/pi-couch/releases/latest) page and sideload it. A mobile browser works fine too; the APK just behaves better with safe areas and a launcher icon. For updates I recommend [Obtainium](https://obtainium.imranr.dev/): point it at this repo and it installs new versions from the releases feed for you. The first-run screen asks for the server address: the MagicDNS name of your box, from the Tailscale app's device page, is exactly what it wants. If your server runs with a token, that same screen takes it.
 
@@ -109,7 +109,7 @@ Quick run from a terminal (macOS or Linux), the export is enough:
 
 ```sh
 export PICOUCH_ACCESS_TOKEN=your-token
-bin/couch-pi
+bin/pi-couch
 ```
 
 Linux with the systemd unit: the service reads `~/.config/pi-couch/env`, one `KEY=value` per line. Put the token there and restart; the file is read at start, no reload needed.
@@ -117,7 +117,7 @@ Linux with the systemd unit: the service reads `~/.config/pi-couch/env`, one `KE
 ```sh
 echo 'PICOUCH_ACCESS_TOKEN=your-token' >> ~/.config/pi-couch/env
 chmod 600 ~/.config/pi-couch/env
-systemctl --user restart couch-pi
+systemctl --user restart pi-couch
 ```
 
 macOS with a LaunchAgent: launchd skips shell rc files too. Either run the binary from a terminal with the export, or teach the agent the variable in its plist:

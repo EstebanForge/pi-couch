@@ -3,7 +3,7 @@
 Date: 2026-10-31
 Status: Accepted
 Supersedes: nothing. Amends ADR-0007 (the bridge is the dialog sensor) with a second sensor channel and a structured answer leg.
-Related: ADR-0007, extensions/couch-pi-bridge.ts, internal/server/bridge.go, web/src/components/DialogActions.tsx
+Related: ADR-0007, extensions/pi-couch-bridge.ts, internal/server/bridge.go, web/src/components/DialogActions.tsx
 
 ## Context
 

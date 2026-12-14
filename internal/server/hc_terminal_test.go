@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
-	"github.com/EstebanForge/couch-pi/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/hc"
+	"github.com/EstebanForge/pi-couch/internal/pi"
 )
 
 // hcStreamFake speaks hc's framed wire for one terminal: a labeled t1

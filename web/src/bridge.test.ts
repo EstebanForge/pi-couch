@@ -55,7 +55,7 @@ const sessionCtx = {
 
 async function loadFactory() {
 	vi.resetModules();
-	const mod = await import("../../extensions/couch-pi-bridge");
+	const mod = await import("../../extensions/pi-couch-bridge");
 	return mod.default as (pi: object) => void;
 }
 
@@ -123,7 +123,7 @@ function requestURL(callIndex: number): string {
 	return String(vi.mocked(fetch).mock.calls[callIndex][0]);
 }
 
-describe("couch-pi bridge extension", () => {
+describe("pi-couch bridge extension", () => {
 	beforeEach(() => {
 		vi.stubEnv("HERDR_ENV", "1");
 		vi.stubEnv("HERDR_PANE_ID", "pane-1");
@@ -418,7 +418,7 @@ describe("couch-pi bridge extension", () => {
 			factory(pi);
 			fire("session_start", {}, sessionCtx);
 			const ctx = rewindCtx({ msg1: userEntry });
-			await fireCommand("couchpi-rewind", "msg1", ctx);
+			await fireCommand("picouch-rewind", "msg1", ctx);
 
 			expect(ctx.navigateTree).toHaveBeenCalledWith("msg1", { summarize: false });
 			const bodies = await postBodies();
@@ -438,9 +438,9 @@ describe("couch-pi bridge extension", () => {
 			const ctx = rewindCtx({
 				asst: { type: "message", message: { role: "assistant" } },
 			});
-			await fireCommand("couchpi-rewind", "asst", ctx);
-			await fireCommand("couchpi-rewind", "missing", rewindCtx({}));
-			await fireCommand("couchpi-rewind", "two words", rewindCtx({}));
+			await fireCommand("picouch-rewind", "asst", ctx);
+			await fireCommand("picouch-rewind", "missing", rewindCtx({}));
+			await fireCommand("picouch-rewind", "two words", rewindCtx({}));
 
 			expect(ctx.navigateTree).not.toHaveBeenCalled();
 			const bodies = await postBodies();
@@ -467,7 +467,7 @@ describe("couch-pi bridge extension", () => {
 			const ctx = rewindCtx({ msg1: userEntry }, async () => {
 				throw new Error("Wait for the current response to finish");
 			});
-			await fireCommand("couchpi-rewind", "msg1", ctx);
+			await fireCommand("picouch-rewind", "msg1", ctx);
 
 			const bodies = await postBodies();
 			const last = bodies[bodies.length - 1];

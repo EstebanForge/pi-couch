@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
 // pi's TUI intercepts "/model <pattern>" and "/thinking <level>" in the

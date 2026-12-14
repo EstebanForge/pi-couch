@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
 // apiDialogAnswer answers a pi dialog from the phone. Confirm kinds

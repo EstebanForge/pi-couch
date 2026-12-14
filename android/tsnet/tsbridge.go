@@ -123,7 +123,7 @@ func newReverseProxy(upstream *url.URL, tr http.RoundTripper, tok *atomic.Value)
 	rp.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusBadGateway)
-		fmt.Fprintf(w, "couch-pi tunnel error: %v\n", err)
+		fmt.Fprintf(w, "pi-couch tunnel error: %v\n", err)
 	}
 	return rp
 }

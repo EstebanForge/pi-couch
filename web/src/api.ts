@@ -75,7 +75,7 @@ export type StreamItem = {
 
 export type Todo = { id: number; subject: string; status: string; active_form?: string };
 
-/** An open blocking pi dialog, reported by the couch-pi bridge extension. */
+/** An open blocking pi dialog, reported by the pi-couch bridge extension. */
 export type DialogOption = {
 	label: string;
 	description?: string;
@@ -529,7 +529,7 @@ export const answerAsk = (key: string, body: AskAnswerRequest) =>
 export type RewindResult = { ok: boolean; code?: string; reason?: string };
 
 /** Rewind to just before a sent user message (ADR-0010): the server
- * fires /couchpi-rewind through the agent and waits out the bridge
+ * fires /picouch-rewind through the agent and waits out the bridge
  * verdict, bounded past the server's 8s wait like answerAsk. */
 export const rewindLast = (key: string, seq: number) =>
 	postJSONBody<RewindResult>(`/api/sessions/${encodeURIComponent(key)}/rewind`, { seq }, 12_000);

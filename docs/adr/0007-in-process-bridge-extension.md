@@ -10,7 +10,7 @@ Related: ADR-0001, docs/m0-findings.md, internal/server/awaiting.go
 pi asks the human things: project trust, extension confirm dialogs (the
 pi-me family), MCP prompts, model and theme pickers, custom overlays.
 While a blocking dialog is open, herdr keeps reporting the agent as
-working or done, so Couch Pi cannot tell "generating" from "waiting on
+working or done, so Pi Couch cannot tell "generating" from "waiting on
 you". The first fix (internal/server/awaiting.go) matches pi-tui pixels
 on the pane: a regex over pane.read output. It works, but it guesses.
 
@@ -26,12 +26,12 @@ Two hard constraints from Esteban, 2026-10-14:
    APIs. This rules out forks, file patches, and runtime mutation of
    pi's objects (patching the shared ctx.ui object is undocumented
    object surgery, not API use - rejected with the same force).
-2. herdr stays the only driver (ADR-0001). Couch Pi never spawns or
+2. herdr stays the only driver (ADR-0001). Pi Couch never spawns or
    owns pi processes.
 
 ## Decision
 
-A small bridge extension, repo-owned at extensions/couch-pi-bridge.ts
+A small bridge extension, repo-owned at extensions/pi-couch-bridge.ts
 and installed by symlink into ~/.pi/agent/extensions/, listens to
 ui_prompt_start and ui_prompt_end and re-emits them on pi's event bus
 as the herdr:blocked event ({active, label}) that herdr's own managed
@@ -39,7 +39,7 @@ extension already consumes and forwards to herdr via
 pane.report_agent. The extension is a sensor only: it answers nothing,
 drives nothing, and owns nothing.
 
-The dialog signal then reaches Couch Pi inside the herdr protocol 22
+The dialog signal then reaches Pi Couch inside the herdr protocol 22
 payloads we already speak (agent list state, verified live in the
 slice that shipped this ADR). The phone renders kind and title and
 answers through the existing keystroke path (terminal input endpoint,
@@ -57,16 +57,16 @@ Rejected options:
   structured requests: technically reachable in-process, but it
   mutates undocumented internals of pi's runtime. Violates the
   API-only rule; rejected.
-- Direct bridge-to-Couch-Pi HTTP dial for the signal: originally
+- Direct bridge-to-Pi-Couch HTTP dial for the signal: originally
   rejected as an unnecessary transport.
 
 Amendment 2026-10-15: the live probe falsified the assumption behind
 that rejection. herdr's agent.list drops the reported label entirely
 (state_labels and title stay empty while agent_status flips to
 blocked), so the dialog title cannot travel through herdr at all. The
-bridge therefore ALSO fires a fire-and-forget HTTP dial to Couch Pi
+bridge therefore ALSO fires a fire-and-forget HTTP dial to Pi Couch
 (POST /api/bridge/dialog with {phase, kind, title, session_path},
-COUCHPI_URL overridable) as the PRIMARY leg for kind and title, and
+PICOUCH_URL overridable) as the PRIMARY leg for kind and title, and
 herdr carries only the blocked status. This shipped in the bridge
 extension and internal/server/bridge.go; the ADR text above is kept
 for the record of what was originally assumed.

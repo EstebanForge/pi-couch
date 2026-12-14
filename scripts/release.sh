@@ -21,7 +21,7 @@ for pair in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
 	os=${pair%/*}
 	arch=${pair#*/}
 	echo "== build pi-couch-$os-$arch"
-	CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "dist/pi-couch-$os-$arch" ./cmd/couch-pi
+	CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "dist/pi-couch-$os-$arch" ./cmd/pi-couch
 done
 
 DIST_DIR=dist ./scripts/sign-release.sh

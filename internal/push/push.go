@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/store"
+	"github.com/EstebanForge/pi-couch/internal/store"
 	"github.com/SherClockHolmes/webpush-go"
 )
 

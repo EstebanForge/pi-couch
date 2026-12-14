@@ -51,7 +51,7 @@ func TestAPIAgentsRejectsOutsideHome(t *testing.T) {
 func TestAgentNameFoldsFolderNames(t *testing.T) {
 	for in, want := range map[string]string{
 		".cache":          "cache",
-		"couchpi-fab-e2e": "couchpi-fab-e2e",
+		"picouch-fab-e2e": "picouch-fab-e2e",
 		"My Project.v2":   "my-project-v2",
 		"-_weird-":        "weird",
 		"verylongfoldername-abcdefghijklmnopqrstuvwxyz0123456789": "verylongfoldername-abcdefghijk",

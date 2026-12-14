@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/pi-couch/internal/hc"
 )
 
 // rewindFixture seeds a session with one user message (entry "a") and
@@ -91,7 +91,7 @@ func TestRewindDrivesTheBridgeCommand(t *testing.T) {
 
 	// The command must reach the core before a verdict can exist.
 	waitForHC(t, func() bool { return rewindPromptSent(f) != "" })
-	if rewindPromptSent(f) != "/couchpi-rewind a" {
+	if rewindPromptSent(f) != "/picouch-rewind a" {
 		t.Fatalf("prompt: %q", rewindPromptSent(f))
 	}
 	res := bridgeRewindPost(t, h, fmt.Sprintf(`{"session_path":%q,"entry_id":"a","ok":true}`, sessPath))

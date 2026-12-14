@@ -38,7 +38,7 @@ const emitGzip = (): Plugin => ({
 
 // The SPA is the whole site since cutover: base '/' and the Go server
 // mounts the embed on GET /.
-const proxyTarget = process.env.COUCHPI_PROXY ?? "127.0.0.1:8090";
+const proxyTarget = process.env.PICOUCH_PROXY ?? "127.0.0.1:8090";
 
 export default defineConfig({
 	base: "/",
@@ -49,7 +49,7 @@ export default defineConfig({
 	},
 	server: {
 		proxy: {
-			// COUCHPI_PROXY points dev at web/dev/fixture.mjs for UI work
+			// PICOUCH_PROXY points dev at web/dev/fixture.mjs for UI work
 			// without a live agent.
 			"/api": `http://${proxyTarget}`,
 			"/stream": `http://${proxyTarget}`,

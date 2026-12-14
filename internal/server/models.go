@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/store"
+	"github.com/EstebanForge/pi-couch/internal/store"
 )
 
 //go:embed models_dump.mjs

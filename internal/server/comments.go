@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
-	"github.com/EstebanForge/couch-pi/internal/store"
+	"github.com/EstebanForge/pi-couch/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/store"
 )
 
 const maxBatchComments = 50

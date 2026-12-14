@@ -1,6 +1,6 @@
 package hc
 
-import "github.com/EstebanForge/couch-pi/internal/driver"
+import "github.com/EstebanForge/pi-couch/internal/driver"
 
 // Agent is the driver-neutral shape the awaiting detector, the push
 // watcher and the create flow consume (formerly herdr.Agent). Session

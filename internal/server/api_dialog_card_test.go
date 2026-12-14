@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/pi-couch/internal/hc"
 )
 
 // editorPaint builds pi's editor overlay paint with the given buffer

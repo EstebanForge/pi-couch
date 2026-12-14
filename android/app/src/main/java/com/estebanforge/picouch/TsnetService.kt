@@ -1,4 +1,4 @@
-package com.estebanforge.couchpi
+package com.estebanforge.picouch
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -46,7 +46,7 @@ class TsnetService : Service() {
     }
 
     companion object {
-        const val ACTION_STOP = "com.estebanforge.couchpi.TSNET_STOP"
+        const val ACTION_STOP = "com.estebanforge.picouch.TSNET_STOP"
         private const val CHANNEL = "tsnet"
         private const val NOTIF_ID = 41
 

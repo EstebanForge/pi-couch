@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/EstebanForge/couch-pi/internal/pi"
-	"github.com/EstebanForge/couch-pi/internal/store"
+	"github.com/EstebanForge/pi-couch/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/store"
 )
 
 // makeRepo builds a tiny git repo with one committed file and one

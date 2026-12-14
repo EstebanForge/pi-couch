@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/hc"
+	"github.com/EstebanForge/pi-couch/internal/hc"
 )
 
 // hcWatchFake serves the slice of hc's JSON-RPC the watcher needs: an

@@ -1,10 +1,10 @@
-// couch-pi artifacts: publish the `artifact` tool so the agent can
+// pi-couch artifacts: publish the `artifact` tool so the agent can
 // declare visual deliverables for the Pi Couch side panel (design doc
 // docs/designs/tablet-artifacts.md, decisions D1-D5). The tool call is
 // the record: it lands in the transcript, and this extension stores
 // html and image bytes under an extension-owned dir, one folder per
 // pi session uuid. The stored file names ride back in the tool
-// result, which Couch Pi pairs with the call to build the panel
+// result, which Pi Couch pairs with the call to build the panel
 // index. Markdown bodies ride inline in the call args; only bytes go
 // to disk. Install: symlink this file into ~/.pi/agent/extensions/.
 
@@ -71,7 +71,7 @@ interface HerdrPublishResult {
 const HOME = process.env.HOME || "";
 const ROOT =
 	process.env.PICOUCH_ARTIFACTS_DIR ||
-	join(HOME, ".local", "state", "couch-pi", "artifacts");
+	join(HOME, ".local", "state", "pi-couch", "artifacts");
 
 // Self-contained pages and screenshots stay far below this; the cap
 // keeps a mis-declared path from piping gigabytes into the store.
@@ -187,7 +187,7 @@ function imageExt(buf: Uint8Array, srcPath: string): string {
 	return ".png";
 }
 
-export default function couchPiArtifacts(pi: ExtensionAPI) {
+export default function piCouchArtifacts(pi: ExtensionAPI) {
 	const reply = (
 		ok: boolean,
 		refs?: string[],

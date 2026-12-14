@@ -163,7 +163,7 @@ func Dial(ctx context.Context, path, version string) (*Conn, error) {
 	}
 	hello := map[string]any{
 		"type":         "hello",
-		"client":       ClientInfo{Kind: "app", Platform: runtime.GOOS, Name: "couch-pi", Version: version},
+		"client":       ClientInfo{Kind: "app", Platform: runtime.GOOS, Name: "pi-couch", Version: version},
 		"api_revision": APIRevision,
 	}
 	dctx, cancel := context.WithTimeout(ctx, dialTimeout)
@@ -271,7 +271,7 @@ func (c *Conn) AttachAll(ctx context.Context, scope string) error {
 }
 
 func (c *Conn) call(ctx context.Context, method string, payload any) (json.RawMessage, error) {
-	id := fmt.Sprintf("couch-pi-%d", c.nextID.Add(1))
+	id := fmt.Sprintf("pi-couch-%d", c.nextID.Add(1))
 	req := map[string]any{
 		"type":    "request",
 		"id":      id,
@@ -368,7 +368,7 @@ func (c *Conn) handleText(data []byte) {
 		case <-c.done:
 		}
 	case "client.perform":
-		// The desktop apps answer these; Couch Pi performs no UI.
+		// The desktop apps answer these; Pi Couch performs no UI.
 	case "welcome":
 		// Handshake already consumed the first one.
 	}

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/store"
+	"github.com/EstebanForge/pi-couch/internal/store"
 	"github.com/SherClockHolmes/webpush-go"
 )
 
@@ -43,7 +43,7 @@ func testSender(t *testing.T) *Sender {
 	return &Sender{
 		Public:     pub,
 		Private:    priv,
-		Subscriber: "mailto:couch-pi@test",
+		Subscriber: "mailto:pi-couch@test",
 		TTL:        3600,
 		Timeout:    5 * time.Second,
 	}
@@ -65,7 +65,7 @@ func TestSendDeliversPayload(t *testing.T) {
 	s := testSender(t)
 	dead, err := s.Send(context.Background(),
 		[]store.Sub{sub(t, srv.URL)},
-		Message{Title: "Couch Pi: probe", Body: "Agent completed task execution.", URL: "/sessions/k"})
+		Message{Title: "Pi Couch: probe", Body: "Agent completed task execution.", URL: "/sessions/k"})
 	if err != nil {
 		t.Fatal(err)
 	}

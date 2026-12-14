@@ -66,7 +66,7 @@ func TestCapsHeaderAloneDoesNotAdmit(t *testing.T) {
 	h := sockChain(a)
 	// The app-caps header is not an admission signal in the identity
 	// design; only the injected login header admits.
-	rec := getAPI(h, "Tailscale-App-Capabilities", capsHeader(t, `{"estebanforge.com/cap/couch-pi":[{}]}`))
+	rec := getAPI(h, "Tailscale-App-Capabilities", capsHeader(t, `{"estebanforge.com/cap/pi-couch":[{}]}`))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("app-caps without identity = %d, want 401", rec.Code)
 	}

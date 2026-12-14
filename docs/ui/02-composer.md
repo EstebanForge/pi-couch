@@ -9,7 +9,7 @@ Entry points: "New Session" button from Session list screen.
 | [Cancel]   New Session    [Start] |
 +-----------------------------------+
 | Workdir:                          |
-| [ ~/Dev/EstebanForge/couch-pi  v] |
+| [ ~/Dev/EstebanForge/pi-couch  v] |
 +-----------------------------------+
 | Driver Target:                    |
 | (o) Create new target             |

@@ -30,7 +30,7 @@ const sessionCtx = {
 	sessionManager: { getSessionFile: () => "/home/me/.pi/sessions/s.jsonl" },
 };
 
-describe("couch-pi bridge: unreachable hc socket", () => {
+describe("pi-couch bridge: unreachable hc socket", () => {
 	afterEach(() => {
 		vi.unstubAllEnvs();
 		vi.unstubAllGlobals();
@@ -47,7 +47,7 @@ describe("couch-pi bridge: unreachable hc socket", () => {
 			vi.fn(async () => ({ ok: true, status: 200 })),
 		);
 		vi.resetModules();
-		const mod = await import("../../extensions/couch-pi-bridge");
+		const mod = await import("../../extensions/pi-couch-bridge");
 		const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 		const { pi, fire } = fakePi();
 		(mod.default as (pi: object) => void)(pi);

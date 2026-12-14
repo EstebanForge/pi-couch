@@ -17,8 +17,8 @@ The AAR is a build artifact, never committed. `tailscale-patched/` is the pinned
    cd android/tsnet
    gomobile bind -tags ts_omit_logtail,ts_omit_netlog \
      -target=android/arm64 -androidapi 32 \
-     -ldflags='-extldflags=-Wl,-z,max-page-size=16384' -o couchtsnet.aar .
+     -ldflags='-extldflags=-Wl,-z,max-page-size=16384' -o picouchtsnet.aar .
    ```
-5. Copy the AAR to `../app/libs/couchtsnet.aar` (gitignored) and build the APK from `android/`.
+5. Copy the AAR to `../app/libs/picouchtsnet.aar` (gitignored) and build the APK from `android/`.
 
 NDK requirement: cgo android build, API 32 (matches the app's minSdk). The stderr trap in `Start` (fd-2 `dup3` into the app's files dir) exists because Android discards Go runtime panics — read crashes from `adb logcat -b crash` and the trapped `stderr.log`, never the main logcat buffer.

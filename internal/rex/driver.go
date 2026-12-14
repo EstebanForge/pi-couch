@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
 // ErrUnsynced marks a temporary rex control resync; callers must retry,
@@ -60,7 +60,7 @@ type PaneRead = driver.PaneRead
 
 // Driver keeps the label-driven session map over one persistent rex
 // control connection (ADR-0014). Holding the connection also keeps the
-// rex personal server alive while Couch Pi runs.
+// rex personal server alive while Pi Couch runs.
 type Driver struct {
 	socketPath string
 	version    string

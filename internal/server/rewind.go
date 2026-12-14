@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/EstebanForge/couch-pi/internal/driver"
-	"github.com/EstebanForge/couch-pi/internal/pi"
+	"github.com/EstebanForge/pi-couch/internal/driver"
+	"github.com/EstebanForge/pi-couch/internal/pi"
 )
 
 // rewindVerdictWait bounds how long the phone waits for the agent-side
@@ -28,7 +28,7 @@ type rewindResult struct {
 
 // apiRewind rewinds the session to just before a sent user message
 // (ADR-0010): the phone names a transcript seq, the server resolves
-// the jsonl entry and fires /couchpi-rewind through the agent's
+// the jsonl entry and fires /picouch-rewind through the agent's
 // prompt path; the bridge reports the branch verdict.
 func (a *app) apiRewind(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
@@ -103,7 +103,7 @@ func (a *app) apiRewind(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return driver.ErrNotDriven
 		}
-		if err := a.drv.Prompt(ctx, target, "/couchpi-rewind "+p.entryID); err != nil {
+		if err := a.drv.Prompt(ctx, target, "/picouch-rewind "+p.entryID); err != nil {
 			return errPromptFail
 		}
 		return nil
