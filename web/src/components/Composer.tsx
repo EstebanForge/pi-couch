@@ -4,7 +4,15 @@
 // window, and an unknown outcome never restores or retries.
 
 import { Sheet, Toast } from "konsta/react";
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	memo,
+	type ReactNode,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { flushSync } from "react-dom";
 import {
 	getHome,
@@ -683,61 +691,69 @@ export const Composer = memo(function Composer(props: {
 							{showThinking || "thinking"}
 						</button>
 						<div className="ml-auto" />
-						<button
-							type="button"
-							aria-label={
-								mic.state === "rec"
-									? "Stop dictation"
-									: mic.state === "busy"
-										? "Transcribing"
-										: hasText || mic.mode === "none"
-											? "Send"
-											: "Start dictation"
-							}
-							onClick={() => {
-								// Dictation states win over text: the finals land
-								// asynchronously, so sending mid-recording would
-								// drop the clip still in flight.
-								if (mic.state !== "off") {
-									mic.toggle();
-									return;
-								}
-								if (hasText || mic.mode === "none") {
-									onSubmit();
-									return;
-								}
-								mic.toggle();
-							}}
-							disabled={
-								mic.state === "busy" || (hasText && !canSend) || (!hasText && mic.mode === "none")
-							}
-							className={`press-scale grid h-10 w-10 shrink-0 place-items-center rounded-full text-[16px] transition-all ${
-								mic.state === "rec"
-									? "animate-pulse text-error"
-									: hasText && canSend
-										? "bg-primary text-primary-content shadow-[0_2px_10px_rgba(64,157,212,0.45)]"
-										: "bg-base-300/80 text-muted/60"
-							}`}
-						>
-							{mic.state === "busy" ? (
-								<Spinner size={16} />
-							) : mic.state === "rec" ? (
-								<FaStop size={16} />
-							) : hasText || mic.mode === "none" ? (
-								<FaPaperPlane size={17} />
-							) : (
-								<FaMicrophone size={18} />
+						<div className="flex flex-col items-center gap-1 rounded-full bg-base-300/70 p-1 md:flex-row">
+							{hasText && mic.state === "off" && mic.mode !== "none" && (
+								<button
+									type="button"
+									aria-label="Extend dictation"
+									onClick={() => mic.toggle()}
+									className="press-scale grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted/60 text-[16px] transition-all hover:bg-base-content/10"
+								>
+									<FaMicrophone size={16} />
+								</button>
 							)}
-						</button>
+							<button
+								type="button"
+								aria-label={
+									mic.state === "rec"
+										? "Stop dictation"
+										: mic.state === "busy"
+											? "Transcribing"
+											: hasText || mic.mode === "none"
+												? "Send"
+												: "Start dictation"
+								}
+								onClick={() => {
+									// Dictation states win over text: the finals land
+									// asynchronously, so sending mid-recording would
+									// drop the clip still in flight.
+									if (mic.state !== "off") {
+										mic.toggle();
+										return;
+									}
+									if (hasText || mic.mode === "none") {
+										onSubmit();
+										return;
+									}
+									mic.toggle();
+								}}
+								disabled={
+									mic.state === "busy" || (hasText && !canSend) || (!hasText && mic.mode === "none")
+								}
+								className={`press-scale grid h-10 w-10 shrink-0 place-items-center rounded-full text-[16px] transition-all ${
+									mic.state === "rec"
+										? "animate-pulse bg-base-content/10 text-error"
+										: hasText && canSend
+											? "bg-primary text-primary-content shadow-[0_2px_10px_rgba(64,157,212,0.45)]"
+											: "text-muted/60"
+								}`}
+							>
+								{mic.state === "busy" ? (
+									<Spinner size={16} />
+								) : mic.state === "rec" ? (
+									<FaStop size={16} />
+								) : hasText || mic.mode === "none" ? (
+									<FaPaperPlane size={17} />
+								) : (
+									<FaMicrophone size={18} />
+								)}
+							</button>
+						</div>
 					</div>
 				</div>
 				{(props.cwd || ctxPct !== null || props.memory) && (
 					<div className="flex items-center justify-center gap-3 px-3 py-1 font-mono text-[11px] text-muted tabular-nums">
-						{props.cwd && (
-							<span className="min-w-0 max-w-[45%] truncate" title={props.cwd}>
-								{tildify(props.cwd, home)}
-							</span>
-						)}
+						{props.cwd && <FooterPath cwd={props.cwd} home={home} />}
 						{ctxPct !== null && (
 							<span className="flex items-center gap-1.5 font-sans">
 								<span className="font-mono">ctx</span>
@@ -1111,6 +1127,60 @@ function runQueueEnabled(status: string, hasText: boolean): boolean {
 // Enter sends on fine pointers; touch keeps Enter as a newline.
 function enterSends(): boolean {
 	return effectiveEnterSends();
+}
+
+// Footer cwd chip. Static state shows a head-ellipsis: rtl direction
+// puts the CSS ellipsis on the left so the deepest dir stays visible,
+// and LRM marks keep ~ and / from bidi-shuffling. When the text
+// overflows the chip, the run class marquees the whole path instead.
+function FooterPath(props: { cwd: string; home: string }) {
+	const boxRef = useRef<HTMLSpanElement>(null);
+	const textRef = useRef<HTMLSpanElement>(null);
+	const [shift, setShift] = useState(0);
+
+	useEffect(() => {
+		const box = boxRef.current;
+		const text = textRef.current;
+		if (!box || !text) return;
+		// scrollWidth is 0 on inline nodes; rects work for both displays
+		const measure = () =>
+			setShift(Math.max(0, Math.ceil(text.getBoundingClientRect().width - box.clientWidth)));
+		measure();
+		const ro = new ResizeObserver(measure);
+		// the run span resizes when cwd changes, so both observations
+		// cover container resize and label swap without effect deps
+		ro.observe(box);
+		ro.observe(text);
+		return () => ro.disconnect();
+	}, []);
+
+	// px threshold: sub-pixel drift would flap the animation state
+	const marquee = shift > 4;
+	return (
+		<span ref={boxRef} className="min-w-0 max-w-[45%] overflow-hidden" title={props.cwd}>
+			{marquee ? (
+				<span
+					ref={textRef}
+					className="composer-cwd-run inline-block whitespace-nowrap"
+					style={
+						{
+							animationDuration: `${Math.max(6, Math.round(shift / 12))}s`,
+							"--marquee-shift": `${-shift}px`,
+						} as CSSProperties
+					}
+				>
+					{`\u200e${tildify(props.cwd, props.home)}\u200e`}
+				</span>
+			) : (
+				<span
+					ref={textRef}
+					className="whitespace-nowrap text-left [direction:rtl] [unicode-bidi:plaintext]"
+				>
+					{`\u200e${tildify(props.cwd, props.home)}\u200e`}
+				</span>
+			)}
+		</span>
+	);
 }
 
 // Quick actions rows: kind cards on the menu step, list entries on the
