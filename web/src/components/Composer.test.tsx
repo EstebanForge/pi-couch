@@ -86,7 +86,7 @@ describe("composer dictate/send capsule", () => {
 		draft.text = "spoken words";
 		const html = renderComposer();
 		expect(html).toContain(
-			"flex flex-col items-center gap-1 rounded-full bg-base-300/70 p-1 md:flex-row",
+			"flex flex-col items-center gap-1 rounded-full bg-base-300/70 p-1 md:py-0.5 md:flex-row",
 		);
 		expect(html.indexOf('aria-label="Extend dictation"')).toBeLessThan(
 			html.indexOf('aria-label="Send"'),
@@ -96,7 +96,7 @@ describe("composer dictate/send capsule", () => {
 	it("empty draft: pill shell wraps the lone mic", () => {
 		const html = renderComposer();
 		expect(html).toContain(
-			"flex flex-col items-center gap-1 rounded-full bg-base-300/70 p-1 md:flex-row",
+			"flex flex-col items-center gap-1 rounded-full bg-base-300/70 p-1 md:py-0.5 md:flex-row",
 		);
 	});
 

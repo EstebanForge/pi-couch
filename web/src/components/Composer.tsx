@@ -602,7 +602,7 @@ export const Composer = memo(function Composer(props: {
 
 			{/* composer card */}
 			<div className="px-2 pt-1">
-				<div className="rounded-3xl border border-base-content/10 bg-base-200/90 p-2 shadow-top-surface backdrop-blur-md">
+				<div className="rounded-3xl border border-base-content/10 bg-base-200/90 p-2 md:p-1.5 shadow-top-surface backdrop-blur-md">
 					<div className="relative">
 						<textarea
 							ref={ta}
@@ -691,7 +691,7 @@ export const Composer = memo(function Composer(props: {
 							{showThinking || "thinking"}
 						</button>
 						<div className="ml-auto" />
-						<div className="flex flex-col items-center gap-1 rounded-full bg-base-300/70 p-1 md:flex-row">
+						<div className="flex flex-col items-center gap-1 rounded-full bg-base-300/70 p-1 md:py-0.5 md:flex-row">
 							{hasText && mic.state === "off" && mic.mode !== "none" && (
 								<button
 									type="button"
