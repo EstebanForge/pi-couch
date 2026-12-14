@@ -183,29 +183,8 @@ export function AgentLauncherFields({
 					onChange={(e) => setPrompt(e.target.value)}
 					rows={4}
 					placeholder="First prompt for the agent…"
-					className="w-full rounded-xl border border-muted/40 bg-base-300 px-3 py-2 pr-12 text-[16px] outline-none focus:border-primary/60"
+					className="w-full rounded-xl border border-muted/40 bg-base-300 px-3 py-2 text-[16px] outline-none focus:border-primary/60"
 				/>
-				{mic.mode !== "none" && (
-					<button
-						type="button"
-						aria-label={mic.state === "rec" ? "Stop dictation" : "Start dictation"}
-						disabled={busy || mic.state === "busy"}
-						onClick={mic.toggle}
-						className={`press-scale absolute right-2 bottom-2 grid h-8 w-8 place-items-center rounded-full ${
-							mic.state === "rec"
-								? "animate-pulse bg-error/15 text-error"
-								: "bg-base-200/90 text-muted/70"
-						}`}
-					>
-						{mic.state === "busy" ? (
-							<Spinner size={13} />
-						) : mic.state === "rec" ? (
-							<FaStop size={12} />
-						) : (
-							<FaMicrophone size={14} />
-						)}
-					</button>
-				)}
 				{mic.recording && <MicWave levels={mic.levels} />}
 			</div>
 
@@ -235,6 +214,28 @@ export function AgentLauncherFields({
 						e.target.value = "";
 					}}
 				/>
+
+				{mic.mode !== "none" && (
+					<button
+						type="button"
+						aria-label={mic.state === "rec" ? "Stop dictation" : "Start dictation"}
+						disabled={busy || mic.state === "busy"}
+						onClick={mic.toggle}
+						className={`press-scale flex h-9 w-9 items-center justify-center rounded-[30%] disabled:opacity-40 ${
+							mic.state === "rec"
+								? "animate-pulse bg-error/15 text-error"
+								: "bg-base-300 text-muted"
+						}`}
+					>
+						{mic.state === "busy" ? (
+							<Spinner size={15} />
+						) : mic.state === "rec" ? (
+							<FaStop size={15} />
+						) : (
+							<FaMicrophone size={16} />
+						)}
+					</button>
+				)}
 
 				<button
 					type="button"

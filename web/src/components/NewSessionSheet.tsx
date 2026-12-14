@@ -73,31 +73,32 @@ export function NewSessionSheet({ opened, onClose }: { opened: boolean; onClose:
 						onChange={(e) => setPrompt(e.target.value)}
 						rows={4}
 						placeholder="First prompt for the agent…"
-						className="w-full rounded-2xl border border-base-content/10 bg-base-300/70 p-3 pr-14 text-[15px] outline-none transition-all placeholder:text-muted/60 focus:border-primary/60 focus:shadow-[0_0_0_2px_rgba(64,157,212,0.18)]"
+						className="w-full rounded-2xl border border-base-content/10 bg-base-300/70 p-3 text-[15px] outline-none transition-all placeholder:text-muted/60 focus:border-primary/60 focus:shadow-[0_0_0_2px_rgba(64,157,212,0.18)]"
 					/>
-					{mic.mode !== "none" && (
-						<button
-							type="button"
-							aria-label={mic.state === "rec" ? "Stop dictation" : "Start dictation"}
-							disabled={busy || mic.state === "busy"}
-							onClick={mic.toggle}
-							className={`press-scale absolute right-2.5 bottom-2.5 grid h-8 w-8 place-items-center rounded-full ${
-								mic.state === "rec"
-									? "animate-pulse bg-error/15 text-error"
-									: "bg-base-200/90 text-muted/70"
-							}`}
-						>
-							{mic.state === "busy" ? (
-								<Spinner size={13} />
-							) : mic.state === "rec" ? (
-								<FaStop size={12} />
-							) : (
-								<FaMicrophone size={14} />
-							)}
-						</button>
-					)}
 					{mic.recording && <MicWave levels={mic.levels} />}
 				</div>
+
+				{mic.mode !== "none" && (
+					<button
+						type="button"
+						aria-label={mic.state === "rec" ? "Stop dictation" : "Start dictation"}
+						disabled={busy || mic.state === "busy"}
+						onClick={mic.toggle}
+						className={`press-scale flex h-9 w-9 items-center justify-center self-end rounded-[30%] disabled:opacity-40 ${
+							mic.state === "rec"
+								? "animate-pulse bg-error/15 text-error"
+								: "bg-base-300/70 text-muted"
+						}`}
+					>
+						{mic.state === "busy" ? (
+							<Spinner size={15} />
+						) : mic.state === "rec" ? (
+							<FaStop size={15} />
+						) : (
+							<FaMicrophone size={16} />
+						)}
+					</button>
+				)}
 
 				{error && <div className="text-[12px] text-error">{error}</div>}
 
