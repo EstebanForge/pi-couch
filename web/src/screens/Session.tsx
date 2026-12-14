@@ -1269,15 +1269,20 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 					})}
 					<button
 						type="button"
-						aria-label="Artifacts"
+						aria-label={`Artifacts${arts?.length ? `, ${arts.length}` : ""}`}
 						onClick={() => toggleArtifacts(!artifactsOpen)}
-						className={`press-scale ml-auto grid min-h-[36px] w-11 shrink-0 place-items-center rounded-xl transition-all ${
+						className={`press-scale relative ml-auto grid min-h-[36px] w-11 shrink-0 place-items-center rounded-xl transition-all ${
 							artifactsOpen
 								? "bg-base-300 text-accent"
 								: "bg-base-300/40 text-base-content active:bg-base-300"
 						}`}
 					>
 						<FaProjector size={17} />
+						{arts && arts.length > 0 && (
+							<span className="absolute -right-0.5 -top-0.5 grid min-w-[16px] place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-[16px] text-primary-content">
+								{arts.length > 99 ? "99+" : arts.length}
+							</span>
+						)}
 					</button>
 					<button
 						type="button"

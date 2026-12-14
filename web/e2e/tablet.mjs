@@ -48,7 +48,14 @@ async function panelProbe() {
 		};
 	})()`);
 }
-const toggleArtifacts = () => page.tap('button[aria-label="Artifacts"]');
+const toggleArtifacts = () => page.tap('button[aria-label^="Artifacts"]');
+// Count badge rides the toggle button; the aria-label carries the count too.
+const badgeProbe = () =>
+	page.evaluate(`(() => {
+		const btn = document.querySelector('button[aria-label^="Artifacts"]');
+		const badge = btn?.querySelector("span");
+		return { label: btn?.getAttribute("aria-label") ?? "", badge: badge?.textContent ?? "" };
+	})()`);
 // The panel open/closed pref survives every test: never blind-toggle,
 // read the state first.
 async function ensurePanelOpen() {
@@ -94,6 +101,11 @@ test("tablet split shows the artifacts panel beside the transcript", async () =>
 	fixture.reset();
 	await open("/sessions/demo");
 	await page.waitFor("document.querySelector('textarea')", "session composer");
+	// badge counts before any panel open: the at-a-glance case
+	await eventually(
+		async () => (await badgeProbe()).badge === "4",
+		"badge count with four artifacts",
+	);
 	await toggleArtifacts();
 	await eventually(async () => (await panelProbe()).panelVisible, "tablet aside panel");
 	const probe = await panelProbe();
@@ -268,6 +280,11 @@ test("live arrival: the result append completes the record and the viewer fills"
 	await eventually(
 		() => page.evaluate("document.body.innerText.includes('Late page')"),
 		"record still listed after the result append",
+	);
+	// the refetch after the append ticks the badge without a reload
+	await eventually(
+		async () => (await badgeProbe()).badge === "5",
+		"badge live count after the result append",
 	);
 	await tapUntil(
 		'button[aria-label="Open Late page in the artifacts panel"]',
