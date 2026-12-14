@@ -375,7 +375,7 @@ test("quick-create attachments keep the ten-file cap and three-upload limit", as
 				const rect = node.getBoundingClientRect();
 				return node.checkVisibility() && rect.top >= 0 && rect.bottom <= innerHeight;
 			});
-			return area?.parentElement.querySelector('input[type="file"]') ?? null;
+			return area?.parentElement.parentElement.querySelector('input[type="file"]') ?? null;
 		})()`,
 		files,
 	);
@@ -473,7 +473,7 @@ test("incremental attachment batches share the cap and upload slots", async () =
 			const rect = node.getBoundingClientRect();
 			return node.checkVisibility() && rect.top >= 0 && rect.bottom <= innerHeight;
 		});
-		return area?.parentElement.querySelector('input[type="file"]') ?? null;
+		return area?.parentElement.parentElement.querySelector('input[type="file"]') ?? null;
 	})()`;
 	const files = async (prefix) =>
 		Promise.all(

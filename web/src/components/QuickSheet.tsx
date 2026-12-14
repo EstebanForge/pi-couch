@@ -68,7 +68,12 @@ export function QuickSheet({ opened, onClose }: { opened: boolean; onClose: () =
 					<DirBrowser onPathChange={setPicked} opened={opened} disabled={busy} />
 				)}
 
-				<AgentLauncherFields opened={opened} busy={busy} onChange={setFields} />
+				<AgentLauncherFields
+					opened={opened}
+					busy={busy}
+					onChange={setFields}
+					onDictationFail={(r) => setError(`Dictation failed: ${r}.`)}
+				/>
 
 				{error && <div className="text-[12px] text-error">{error}</div>}
 

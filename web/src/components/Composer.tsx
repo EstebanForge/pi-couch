@@ -27,10 +27,9 @@ import {
 	uploadAttachments,
 	useAttachmentState,
 } from "../attachments";
-import { dictationSupported, startDictation } from "../chat/dictate";
-import { probeServerDictation, startServerDictation } from "../chat/dictate-server";
 import { dispositionFor } from "../chat/disposition";
 import { ESC_SETTLE_MS, orderKeys, type QuickKey } from "../chat/quick-keys";
+import { useDictation } from "../chat/use-dictation";
 import { tildify } from "../fmt";
 import { hapticConfirm, hapticTick } from "../haptics";
 import { useSheetBack } from "../nav";
@@ -102,26 +101,14 @@ export const Composer = memo(function Composer(props: {
 		output: string;
 		code: number;
 	} | null>(null);
-	// Dictation: server engine (Parakeet sidecar) when the endpoint
-	// answers, legacy browser/native recognizers otherwise.
-	const [micMode, setMicMode] = useState<"server" | "legacy" | "none">("none");
-	const [micState, setMicState] = useState<"off" | "rec" | "busy">("off");
-	const micActive = useRef<{ stop: () => void | Promise<void> } | null>(null);
-	const micLevels = useRef<number[]>([]);
-	const micRecording = micMode === "server" && micState === "rec";
+	// Dictation: shared engine state (server Parakeet, then browser
+	// recognizers) parked in use-dictation; the sheets reuse it.
+	const mic = useDictation({
+		onAppend: (t) => setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t)),
+		onFail: (reason) => setNotice(`Dictation failed: ${reason}.`),
+		enabled: !props.disabled,
+	});
 	const quickCmds = useMemo(() => quickCommands(), []);
-
-	useEffect(() => {
-		let alive = true;
-		void probeServerDictation().then((ok) => {
-			if (alive) setMicMode(ok ? "server" : dictationSupported() ? "legacy" : "none");
-		});
-		return () => {
-			alive = false;
-			void micActive.current?.stop();
-			micActive.current = null;
-		};
-	}, []);
 
 	useEffect(() => {
 		let alive = true;
@@ -133,49 +120,6 @@ export const Composer = memo(function Composer(props: {
 		};
 	}, []);
 
-	const micFail = (reason: string) => {
-		setNotice(`Dictation failed: ${reason}.`);
-		setMicState("off");
-		micActive.current = null;
-	};
-
-	const micAppend = (t: string) => setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t));
-
-	const toggleMic = () => {
-		if (props.disabled || micState === "busy") return;
-		const active = micActive.current;
-		if (active) {
-			micActive.current = null;
-			setMicState("busy");
-			void active.stop();
-			return;
-		}
-		setMicState("busy");
-		micLevels.current = [];
-		const start =
-			micMode === "server"
-				? startServerDictation({
-						onFinal: micAppend,
-						onEnd: () => setMicState("off"),
-						onError: micFail,
-						onLevel: (rms) => {
-							micLevels.current.push(rms);
-							if (micLevels.current.length > 128) micLevels.current.shift();
-						},
-					})
-				: Promise.resolve(
-						startDictation({
-							onFinal: micAppend,
-							onEnd: () => setMicState("off"),
-							onError: micFail,
-						}),
-					);
-		void start.then((d) => {
-			if (!d) return; // engine already reported the reason
-			micActive.current = d;
-			setMicState("rec");
-		});
-	};
 	const qaQ = qaFilter.trim().toLowerCase();
 	const qaSkills =
 		qaQ === "" || !skills
@@ -676,10 +620,10 @@ export const Composer = memo(function Composer(props: {
 							spellCheck={false}
 							enterKeyHint="send"
 							className={`max-h-[50vh] min-h-[40px] w-full resize-none bg-transparent px-2.5 py-1.5 text-[16px] leading-relaxed outline-none transition-opacity ${
-								micRecording ? "opacity-0" : "opacity-100"
+								mic.recording ? "opacity-0" : "opacity-100"
 							}`}
 						/>
-						{micRecording && <MicWave levels={micLevels} />}
+						{mic.recording && <MicWave levels={mic.levels} />}
 					</div>
 					<input
 						ref={fileInput}
@@ -742,11 +686,11 @@ export const Composer = memo(function Composer(props: {
 						<button
 							type="button"
 							aria-label={
-								micState === "rec"
+								mic.state === "rec"
 									? "Stop dictation"
-									: micState === "busy"
+									: mic.state === "busy"
 										? "Transcribing"
-										: hasText || micMode === "none"
+										: hasText || mic.mode === "none"
 											? "Send"
 											: "Start dictation"
 							}
@@ -754,32 +698,32 @@ export const Composer = memo(function Composer(props: {
 								// Dictation states win over text: the finals land
 								// asynchronously, so sending mid-recording would
 								// drop the clip still in flight.
-								if (micState !== "off") {
-									toggleMic();
+								if (mic.state !== "off") {
+									mic.toggle();
 									return;
 								}
-								if (hasText || micMode === "none") {
+								if (hasText || mic.mode === "none") {
 									onSubmit();
 									return;
 								}
-								toggleMic();
+								mic.toggle();
 							}}
 							disabled={
-								micState === "busy" || (hasText && !canSend) || (!hasText && micMode === "none")
+								mic.state === "busy" || (hasText && !canSend) || (!hasText && mic.mode === "none")
 							}
 							className={`press-scale grid h-10 w-10 shrink-0 place-items-center rounded-full text-[16px] transition-all ${
-								micState === "rec"
+								mic.state === "rec"
 									? "animate-pulse text-error"
 									: hasText && canSend
 										? "bg-primary text-primary-content shadow-[0_2px_10px_rgba(64,157,212,0.45)]"
 										: "bg-base-300/80 text-muted/60"
 							}`}
 						>
-							{micState === "busy" ? (
+							{mic.state === "busy" ? (
 								<Spinner size={16} />
-							) : micState === "rec" ? (
+							) : mic.state === "rec" ? (
 								<FaStop size={16} />
-							) : hasText || micMode === "none" ? (
+							) : hasText || mic.mode === "none" ? (
 								<FaPaperPlane size={17} />
 							) : (
 								<FaMicrophone size={18} />

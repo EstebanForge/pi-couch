@@ -1,8 +1,11 @@
 import { Sheet } from "konsta/react";
 import { useEffect, useState } from "react";
 import { createQuickAgent } from "../api";
+import { useDictation } from "../chat/use-dictation";
 import { navigate, useSheetBack } from "../nav";
 import { DirBrowser } from "./DirBrowser";
+import { FaMicrophone, FaStop } from "./fa";
+import { MicWave } from "./MicWave";
 import { Spinner } from "./Spinner";
 
 // The new-agent flow behind the home FAB: a jailed directory
@@ -15,13 +18,18 @@ export function NewSessionSheet({ opened, onClose }: { opened: boolean; onClose:
 	const [prompt, setPrompt] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
+	const mic = useDictation({
+		onAppend: (t) => setPrompt((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t)),
+		onFail: (reason) => setError(`Dictation failed: ${reason}.`),
+	});
 
 	useEffect(() => {
 		if (!opened) {
 			setPickedPath("");
 			setWorkspaceName("");
+			mic.cancel();
 		}
-	}, [opened]);
+	}, [opened, mic.cancel]);
 
 	const create = (cwd: string) => {
 		if (!prompt.trim() || !workspaceName.trim() || busy) return;
@@ -59,13 +67,37 @@ export function NewSessionSheet({ opened, onClose }: { opened: boolean; onClose:
 
 				<DirBrowser onPathChange={setPickedPath} opened={opened} disabled={busy} />
 
-				<textarea
-					value={prompt}
-					onChange={(e) => setPrompt(e.target.value)}
-					rows={4}
-					placeholder="First prompt for the agent…"
-					className="rounded-2xl border border-base-content/10 bg-base-300/70 p-3 text-[15px] outline-none transition-all placeholder:text-muted/60 focus:border-primary/60 focus:shadow-[0_0_0_2px_rgba(64,157,212,0.18)]"
-				/>
+				<div className="relative">
+					<textarea
+						value={prompt}
+						onChange={(e) => setPrompt(e.target.value)}
+						rows={4}
+						placeholder="First prompt for the agent…"
+						className="w-full rounded-2xl border border-base-content/10 bg-base-300/70 p-3 pr-14 text-[15px] outline-none transition-all placeholder:text-muted/60 focus:border-primary/60 focus:shadow-[0_0_0_2px_rgba(64,157,212,0.18)]"
+					/>
+					{mic.mode !== "none" && (
+						<button
+							type="button"
+							aria-label={mic.state === "rec" ? "Stop dictation" : "Start dictation"}
+							disabled={busy || mic.state === "busy"}
+							onClick={mic.toggle}
+							className={`press-scale absolute right-2.5 bottom-2.5 grid h-8 w-8 place-items-center rounded-full ${
+								mic.state === "rec"
+									? "animate-pulse bg-error/15 text-error"
+									: "bg-base-200/90 text-muted/70"
+							}`}
+						>
+							{mic.state === "busy" ? (
+								<Spinner size={13} />
+							) : mic.state === "rec" ? (
+								<FaStop size={12} />
+							) : (
+								<FaMicrophone size={14} />
+							)}
+						</button>
+					)}
+					{mic.recording && <MicWave levels={mic.levels} />}
+				</div>
 
 				{error && <div className="text-[12px] text-error">{error}</div>}
 

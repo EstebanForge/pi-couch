@@ -6,8 +6,10 @@ import {
 	uploadAttachments,
 	useAttachmentState,
 } from "../attachments";
+import { useDictation } from "../chat/use-dictation";
 import { clampThinking, levelsForModel } from "../thinking";
-import { FaCaretDown, FaPaperclip, FaXmark } from "./fa";
+import { FaCaretDown, FaMicrophone, FaPaperclip, FaStop, FaXmark } from "./fa";
+import { MicWave } from "./MicWave";
 import { Spinner } from "./Spinner";
 
 export type LaunchFields = { body: string; model?: string; thinking?: string; uploading: boolean };
@@ -20,10 +22,12 @@ export function AgentLauncherFields({
 	opened,
 	busy,
 	onChange,
+	onDictationFail,
 }: {
 	opened: boolean;
 	busy: boolean;
 	onChange: (v: LaunchFields) => void;
+	onDictationFail?: (reason: string) => void;
 }) {
 	const [prompt, setPrompt] = useState("");
 	const { files, filesRef, setFiles } = useAttachmentState();
@@ -33,6 +37,12 @@ export function AgentLauncherFields({
 	const [pick, setPick] = useState<"none" | "model" | "thinking">("none");
 	const fileInput = useRef<HTMLInputElement>(null);
 	const nextId = useRef(1);
+	const mic = useDictation({
+		onAppend: (t) => setPrompt((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t)),
+		onFail: (reason) =>
+			onDictationFail ? onDictationFail(reason) : console.warn(`dictation failed: ${reason}`),
+		enabled: !busy,
+	});
 
 	useEffect(() => {
 		getModels("")
@@ -42,13 +52,16 @@ export function AgentLauncherFields({
 
 	// A reopened sheet starts a fresh draft.
 	useEffect(() => {
-		if (!opened) return;
+		if (!opened) {
+			mic.cancel();
+			return;
+		}
 		setPrompt("");
 		setFiles([]);
 		setModel("");
 		setThinking("");
 		setPick("none");
-	}, [opened, setFiles]);
+	}, [opened, setFiles, mic.cancel]);
 
 	const uploading = files.some((f) => !f.path && !f.error);
 
@@ -164,13 +177,37 @@ export function AgentLauncherFields({
 
 	return (
 		<>
-			<textarea
-				value={prompt}
-				onChange={(e) => setPrompt(e.target.value)}
-				rows={4}
-				placeholder="First prompt for the agent…"
-				className="rounded-xl border border-muted/40 bg-base-300 px-3 py-2 text-[16px] outline-none focus:border-primary/60"
-			/>
+			<div className="relative">
+				<textarea
+					value={prompt}
+					onChange={(e) => setPrompt(e.target.value)}
+					rows={4}
+					placeholder="First prompt for the agent…"
+					className="w-full rounded-xl border border-muted/40 bg-base-300 px-3 py-2 pr-12 text-[16px] outline-none focus:border-primary/60"
+				/>
+				{mic.mode !== "none" && (
+					<button
+						type="button"
+						aria-label={mic.state === "rec" ? "Stop dictation" : "Start dictation"}
+						disabled={busy || mic.state === "busy"}
+						onClick={mic.toggle}
+						className={`press-scale absolute right-2 bottom-2 grid h-8 w-8 place-items-center rounded-full ${
+							mic.state === "rec"
+								? "animate-pulse bg-error/15 text-error"
+								: "bg-base-200/90 text-muted/70"
+						}`}
+					>
+						{mic.state === "busy" ? (
+							<Spinner size={13} />
+						) : mic.state === "rec" ? (
+							<FaStop size={12} />
+						) : (
+							<FaMicrophone size={14} />
+						)}
+					</button>
+				)}
+				{mic.recording && <MicWave levels={mic.levels} />}
+			</div>
 
 			<div className="flex items-center gap-2">
 				<button
