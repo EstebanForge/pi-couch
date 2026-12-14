@@ -215,28 +215,6 @@ export function AgentLauncherFields({
 					}}
 				/>
 
-				{mic.mode !== "none" && (
-					<button
-						type="button"
-						aria-label={mic.state === "rec" ? "Stop dictation" : "Start dictation"}
-						disabled={busy || mic.state === "busy"}
-						onClick={mic.toggle}
-						className={`press-scale flex h-9 w-9 items-center justify-center rounded-[30%] disabled:opacity-40 ${
-							mic.state === "rec"
-								? "animate-pulse bg-error/15 text-error"
-								: "bg-base-300 text-muted"
-						}`}
-					>
-						{mic.state === "busy" ? (
-							<Spinner size={15} />
-						) : mic.state === "rec" ? (
-							<FaStop size={15} />
-						) : (
-							<FaMicrophone size={16} />
-						)}
-					</button>
-				)}
-
 				<button
 					type="button"
 					disabled={busy}
@@ -255,6 +233,28 @@ export function AgentLauncherFields({
 					<span className="truncate">{thinking || "Thinking"}</span>
 					<FaCaretDown size={11} className="shrink-0 text-muted" />
 				</button>
+
+				{mic.mode !== "none" && (
+					<button
+						type="button"
+						aria-label={mic.state === "rec" ? "Stop dictation" : "Start dictation"}
+						disabled={busy || mic.state === "busy"}
+						onClick={mic.toggle}
+						className={`press-scale flex h-9 w-9 shrink-0 items-center justify-center rounded-lg disabled:opacity-40 ${
+							mic.state === "rec"
+								? "animate-pulse bg-error/15 text-error"
+								: "bg-base-300 text-muted"
+						}`}
+					>
+						{mic.state === "busy" ? (
+							<Spinner size={15} />
+						) : mic.state === "rec" ? (
+							<FaStop size={15} />
+						) : (
+							<FaMicrophone size={16} />
+						)}
+					</button>
+				)}
 			</div>
 
 			{pick === "thinking" && !model && (

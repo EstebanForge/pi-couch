@@ -84,7 +84,7 @@ export function NewSessionSheet({ opened, onClose }: { opened: boolean; onClose:
 						aria-label={mic.state === "rec" ? "Stop dictation" : "Start dictation"}
 						disabled={busy || mic.state === "busy"}
 						onClick={mic.toggle}
-						className={`press-scale flex h-9 w-9 items-center justify-center self-end rounded-[30%] disabled:opacity-40 ${
+						className={`press-scale flex h-9 w-9 items-center justify-center self-end rounded-lg disabled:opacity-40 ${
 							mic.state === "rec"
 								? "animate-pulse bg-error/15 text-error"
 								: "bg-base-300/70 text-muted"
