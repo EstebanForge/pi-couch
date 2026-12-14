@@ -7,6 +7,7 @@ import { Sheet, Toast } from "konsta/react";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
+	getHome,
 	getModels,
 	getPrompts,
 	getSkills,
@@ -30,6 +31,7 @@ import { dictationSupported, startDictation } from "../chat/dictate";
 import { probeServerDictation, startServerDictation } from "../chat/dictate-server";
 import { dispositionFor } from "../chat/disposition";
 import { ESC_SETTLE_MS, orderKeys, type QuickKey } from "../chat/quick-keys";
+import { tildify } from "../fmt";
 import { hapticConfirm, hapticTick } from "../haptics";
 import { useSheetBack } from "../nav";
 import {
@@ -94,6 +96,7 @@ export const Composer = memo(function Composer(props: {
 	const [skillsError, setSkillsError] = useState(false);
 	const [promptsError, setPromptsError] = useState(false);
 	const [runningCmd, setRunningCmd] = useState<string | null>(null);
+	const [home, setHome] = useState("");
 	const [execResult, setExecResult] = useState<{
 		cmd: string;
 		output: string;
@@ -117,6 +120,16 @@ export const Composer = memo(function Composer(props: {
 			alive = false;
 			void micActive.current?.stop();
 			micActive.current = null;
+		};
+	}, []);
+
+	useEffect(() => {
+		let alive = true;
+		void getHome().then((h) => {
+			if (alive) setHome(h);
+		});
+		return () => {
+			alive = false;
 		};
 	}, []);
 
@@ -774,8 +787,13 @@ export const Composer = memo(function Composer(props: {
 						</button>
 					</div>
 				</div>
-				{(ctxPct !== null || props.memory) && (
+				{(props.cwd || ctxPct !== null || props.memory) && (
 					<div className="flex items-center justify-center gap-3 px-3 py-1 font-mono text-[11px] text-muted tabular-nums">
+						{props.cwd && (
+							<span className="min-w-0 max-w-[45%] truncate" title={props.cwd}>
+								{tildify(props.cwd, home)}
+							</span>
+						)}
 						{ctxPct !== null && (
 							<span className="flex items-center gap-1.5 font-sans">
 								<span className="font-mono">ctx</span>
