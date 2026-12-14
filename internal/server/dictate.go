@@ -9,10 +9,12 @@ import (
 )
 
 // Sidecar clip ceiling: ~10 minutes of 16 kHz mono s16. Dictation clips
-// are push-to-talk sized; anything larger is a client bug.
+// are long-form sized; anything larger is a client bug.
 const dictateMaxBytes = 20 << 20
 
-var dictateClient = &http.Client{Timeout: 120 * time.Second}
+// Batch Parakeet on CPU can transcribe slower than realtime near the
+// clip ceiling, so the relay must outwait the worst 10-minute case.
+var dictateClient = &http.Client{Timeout: 900 * time.Second}
 
 // apiDictateGet is the composer's probe: 200 means the mic may render,
 // 404 (disabled) means it must not.

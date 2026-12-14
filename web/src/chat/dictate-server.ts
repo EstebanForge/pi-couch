@@ -9,7 +9,10 @@
 // shows a transcribing state between stop and the final callback.
 import { audioWav, mergeChunks, resampleTo16k } from "./audio-encode";
 
-const MAX_SECONDS = 30;
+// Batch clip ceiling: 10 minutes. The recorded clip resamples to 16 kHz
+// mono s16 on the client, so a full-cap WAV is ~19 MB — just under the
+// relay's 20 MB dictateMaxBytes.
+const MAX_SECONDS = 600;
 
 export async function probeServerDictation(): Promise<boolean> {
 	try {
