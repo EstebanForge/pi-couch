@@ -148,37 +148,36 @@ export default class Artifacts extends View {
     const v = this.fsView;
     const narrow = this.size.width < 500;
     let body;
-    if (this.fsError) body = this.message(t, "Could not show this file", [this.fsError]);
-    else if (!this.fsBody) body = div().text_size(12).text_color(t.muted).child("Loading…");
+    if (this.fsError) body = div().flex_1().min_h(0).min_w(0).p(16).child(this.message(t, "Could not show this file", [this.fsError]));
+    else if (!this.fsBody) body = div().flex_1().min_h(0).min_w(0).p(16).text_size(12).text_color(t.muted).child("Loading…");
     else if (this.fsBody.image) {
       const size = this.fsImgSize ?? { width: 800, height: 600 };
       const scale = Math.min((this.size.width - 24) / size.width, (this.size.height - 90) / size.height, 1.5);
-      body = div().flex_1().min_h(0).flex().items_center().justify_center().overflow_hidden()
+      body = div().flex_1().min_h(0).min_w(0).flex().items_center().justify_center().overflow_hidden()
         .child(image(this.fsBody.image).w(Math.max(1, size.width * scale)).h(Math.max(1, size.height * scale)));
     } else if (this.fsBody.page) {
       // The rendered page reads at its own width and scrolls, the way file-editor shows html.
       const p = this.fsBody.page;
       const width = Math.min(1080, Math.max(20, this.size.width - 26));
-      body = div().flex_1().min_h(0).overflow_y_scrollbar().px(10).py(10)
+      body = div().id("fs-page").flex_1().min_h(0).min_w(0).overflow_y_scrollbar().px(10).py(10)
         .child(image(p.asset).w(width).h(Math.max(1, (width * p.height) / p.width)));
     } else if (v.kind === "markdown") {
-      body = div().flex_1().min_h(0).overflow_y_scrollbar().px(16).py(14)
+      body = div().id("fs-md").flex_1().min_h(0).min_w(0).overflow_y_scrollbar().px(16).py(14)
         .child(TextView.markdown(`fs-md-${v.path}`, this.fsBody.text).raw_html(false).selectable(true).text_size(13));
     } else {
       // Plain text keeps its shape: an html TextView with the body escaped into a pre block.
       const escaped = this.fsBody.text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-      body = div().flex_1().min_h(0).overflow_y_scrollbar().px(16).py(14)
+      body = div().id("fs-text").flex_1().min_h(0).min_w(0).overflow_y_scrollbar().px(16).py(14)
         .child(TextView.html("fs-text", `<pre style="margin:0;white-space:pre-wrap;font:12.5px/1.55 ui-monospace,Menlo,monospace">${escaped}</pre>`));
     }
-    return v_flex().size_full()
-      .child(v_flex().flex_none().h(narrow ? 46 : 56).px(14).gap(10).items_center().border_b_1().border_color(t.border).bg(t.chrome)
-        .child(h_flex().flex_1().min_w(0).gap(10).items_center()
-          .child(this.button(t, "fs-back", narrow ? "‹" : "‹ On disk", (cx) => this.closeFs(cx)))
-          .child(v_flex().flex_1().min_w(0).gap(2)
-            .child(h_flex().gap(8).items_center()
-              .child(div().min_w(0).truncate().text_size(14).font_semibold().child(v.path))
-              .child(div().flex_none().px(6).h(17).flex().items_center().rounded(4).bg(t.chrome).text_size(10.5).text_color(t.muted).child(v.kind)))
-            .child(div().truncate().text_size(11).text_color(t.dim).child(`${v.group.title} · ${v.group.cwd} · ${v.when}`)))))
+    return v_flex().size_full().min_w(0)
+      .child(h_flex().flex_none().w_full().min_w(0).min_h(narrow ? 46 : 56).px(14).py(8).gap(10).items_center().border_b_1().border_color(t.border).bg(t.chrome)
+        .child(this.button(t, "fs-back", narrow ? "‹" : "‹ On disk", (cx) => this.closeFs(cx)))
+        .child(v_flex().flex_1().min_w(0).gap(2)
+          .child(h_flex().w_full().min_w(0).gap(8).items_center()
+            .child(div().flex_1().min_w(0).truncate().text_size(14).font_semibold().child(v.path))
+            .child(div().flex_none().px(6).h(17).flex().items_center().rounded(4).bg(t.chrome).text_size(10.5).text_color(t.muted).child(v.kind)))
+          .child(div().w_full().min_w(0).truncate().text_size(11).text_color(t.dim).child(`${v.group.title} · ${v.group.cwd} · ${v.when}`))))
       .children([this.banner(t)].filter(Boolean))
       .child(body);
   }

@@ -162,7 +162,7 @@ export async function stageHtmlPage(group, rel) {
   const got = r.code === 0 && Number((await exec("wc", ["-c", `${dir}/source.html`], { timeout: 5000 })).stdout.trim().split(/\s/)[0]);
   if (!got) throw new CliError("Could not copy the file here.");
   const helper = `${appHome()}/mods/eforge-artifacts/html-preview.py`;
-  const shot = await exec("python3", [helper, "snapshot", group.cwd, machine ?? "", `${dir}/source.html`, dir, home()], { timeout: 35000 });
+  const shot = await exec("python3", [helper, "snapshot", abs, machine ?? "", `${dir}/source.html`, dir, home()], { timeout: 35000 });
   if (shot.code !== 0) throw new CliError((shot.stderr || "could not render the page").trim());
   const { width, height } = JSON.parse(shot.stdout);
   return { asset: `${dir}/page.png`.slice(appHome().length + 1), width, height };
