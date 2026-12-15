@@ -22,6 +22,11 @@ type Artifact struct {
 	Content string   `json:"content,omitempty"` // markdown body, inline
 	Refs    []string `json:"refs,omitempty"`    // file names in the artifacts dir
 	URL     string   `json:"url,omitempty"`     // absolute address, kind=url only
+	// Src marks non-transcript sources: "fs" for files served in place
+	// from the session workdir's _artifacts folder, empty for declared
+	// artifacts. Fs seqs are negative placeholders so they can never
+	// collide with transcript item numbers.
+	Src string `json:"src,omitempty"`
 }
 
 // artifactKinds gates which tool calls count as artifacts; anything

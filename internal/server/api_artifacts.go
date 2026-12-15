@@ -9,12 +9,13 @@ import (
 	"github.com/EstebanForge/pi-couch/internal/pi"
 )
 
-// apiArtifacts lists the session's agent-declared artifacts. Derived
-// from the transcript on every call: entries are append-only, so no
-// cache can go stale and none is needed.
+// apiArtifacts lists the session's artifacts: the transcript-declared
+// ones first, then the workdir _artifacts folder (ADR-0017 amendment
+// 2026-12-15). Derived on every call: nothing cached can go stale.
 func (a *app) apiArtifacts(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
-	if _, ok := a.idx.Meta(key); !ok {
+	meta, ok := a.idx.Meta(key)
+	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
 		return
 	}
@@ -23,6 +24,7 @@ func (a *app) apiArtifacts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
 		return
 	}
+	arts = append(arts, a.fsArtifacts(meta.Cwd)...)
 	writeJSON(w, http.StatusOK, map[string]any{"artifacts": arts})
 }
 
@@ -106,7 +108,7 @@ func (a *app) apiArtifactFile(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
-		serveArtifact(w, r, ref, f, sniffed)
+		serveArtifact(w, r, ref, f, sniffed, true)
 		return
 	default:
 		// markdown and url have no stored bytes
@@ -119,10 +121,10 @@ func (a *app) apiArtifactFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	serveArtifact(w, r, ref, f, mime)
+	serveArtifact(w, r, ref, f, mime, true)
 }
 
-func serveArtifact(w http.ResponseWriter, r *http.Request, ref string, f *os.File, mime string) {
+func serveArtifact(w http.ResponseWriter, r *http.Request, ref string, f *os.File, mime string, immutable bool) {
 	st, err := f.Stat()
 	if err != nil || !st.Mode().IsRegular() {
 		http.Error(w, "not found", http.StatusNotFound)
@@ -131,8 +133,12 @@ func serveArtifact(w http.ResponseWriter, r *http.Request, ref string, f *os.Fil
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts")
 	w.Header().Set("Content-Type", mime)
-	// Artifact files are write-once under uuid names; the bytes never
-	// change, so the phone can cache forever.
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	if immutable {
+		// Artifact files are write-once under uuid names; the phone can cache forever.
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	} else {
+		// Workdir files are the skill's to edit: revalidate before reuse.
+		w.Header().Set("Cache-Control", "private, no-cache")
+	}
 	http.ServeContent(w, r, ref, st.ModTime(), f)
 }

@@ -1,12 +1,14 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // writeArtifactFixture writes one markdown + one html artifact call
@@ -154,5 +156,184 @@ func TestAPIArtifactFileImageRefs(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("html-as-png code = %d, want 404", rec.Code)
+	}
+}
+
+// fsFixtureDir builds a workdir with an _artifacts folder holding one
+// file per panel kind plus traps: an outside symlink, a too-deep file.
+func fsFixtureDir(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, "_artifacts")
+	for _, f := range []string{"report.html", "shots/a.png", "notes.md", "data.csv"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("bytes "+f), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Deterministic newest-first order: report.html wins.
+	base := time.Now()
+	for i, f := range []string{"data.csv", "notes.md", "shots/a.png", "report.html"} {
+		stamp := base.Add(time.Duration(i) * time.Minute)
+		if err := os.Chtimes(filepath.Join(dir, f), stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "lvl1", "lvl2", "lvl3"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lvl1", "lvl2", "lvl3", "deep.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/etc/passwd", filepath.Join(dir, "outside.txt")); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// fsSession writes s2 whose header cwd points at the fixture workdir;
+// s1 stays the plain streamTestApp session without a workdir folder.
+func fsSession(t *testing.T, sub, workdir string) {
+	t.Helper()
+	header := `{"type":"session","version":3,"id":"99999999-2222-3333-4444-555555555555","timestamp":"2026-10-10T12:00:00.000Z","cwd":"` + workdir + `"}`
+	writeLines(t, filepath.Join(sub, "s2.jsonl"), header, userLine("a", "", "first"))
+}
+
+// getRes runs a GET through the guard and returns the full recorder,
+// for the header assertions the JSON helpers drop.
+func getRes(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Host = "127.0.0.1:8090" // the guard host-gates /api reads
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAPIArtifactsIncludesWorkdirFolder(t *testing.T) {
+	a, sub, h := streamTestApp(t)
+	a.artifactsDir = t.TempDir()
+	workdir := fsFixtureDir(t)
+	fsSession(t, sub, workdir)
+
+	code, body := getJSON(t, h, "/api/sessions/s2/artifacts")
+	if code != http.StatusOK {
+		t.Fatalf("code = %d, body %v", code, body)
+	}
+	arts, _ := body["artifacts"].([]any)
+	if len(arts) != 4 {
+		t.Fatalf("artifacts = %v, want 4 fs entries (deep + symlink skipped)", body["artifacts"])
+	}
+	first, _ := arts[0].(map[string]any)
+	if first["src"] != "fs" || first["kind"] != "html" || first["title"] != "report.html" {
+		t.Fatalf("first fs artifact = %v", first)
+	}
+	if first["seq"].(float64) >= 0 {
+		t.Fatalf("fs seq must never collide with transcript item numbers: %v", first["seq"])
+	}
+	refs, _ := first["refs"].([]any)
+	if len(refs) != 1 || refs[0] != "report.html" {
+		t.Fatalf("refs = %v", refs)
+	}
+	second, _ := arts[1].(map[string]any)
+	if second["kind"] != "images" || second["title"] != "shots/a.png" {
+		t.Fatalf("second fs artifact = %v", second)
+	}
+	refs2, _ := second["refs"].([]any)
+	if len(refs2) != 1 || refs2[0] != "shots/a.png" {
+		t.Fatalf("nested refs = %v", refs2)
+	}
+	third, _ := arts[2].(map[string]any)
+	if third["kind"] != "markdown" || third["title"] != "notes.md" {
+		t.Fatalf("third fs artifact = %v", third)
+	}
+	fourth, _ := arts[3].(map[string]any)
+	if fourth["kind"] != "file" || fourth["title"] != "data.csv" {
+		t.Fatalf("fourth fs artifact = %v", fourth)
+	}
+}
+
+func TestAPIArtifactFsFileServesInPlace(t *testing.T) {
+	a, sub, h := streamTestApp(t)
+	a.artifactsDir = t.TempDir()
+	workdir := fsFixtureDir(t)
+	fsSession(t, sub, workdir)
+
+	res := getRes(t, h, "/api/sessions/s2/artifacts/fs/report.html")
+	if res.Code != http.StatusOK {
+		t.Fatalf("code = %d", res.Code)
+	}
+	got := res.Body.Bytes()
+	if !strings.Contains(string(got), "bytes report.html") {
+		t.Fatalf("body = %q", got)
+	}
+	if csp := res.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") {
+		t.Fatalf("CSP = %q", csp)
+	}
+	if cc := res.Header().Get("Cache-Control"); !strings.Contains(cc, "no-cache") || strings.Contains(cc, "immutable") {
+		t.Fatalf("Cache-Control = %q, want revalidation", cc)
+	}
+	if ct := res.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
+		t.Fatalf("Content-Type = %q", ct)
+	}
+
+	// The declared-artifact file door keeps its immutable cache.
+	writeArtifactFixture(t, a, sub)
+	res2 := getRes(t, h, "/api/sessions/s1/artifacts/1/file/dashboard-ab12.html")
+	if res2.Code != http.StatusOK {
+		t.Fatalf("declared code = %d", res2.Code)
+	}
+	if cc := res2.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("declared Cache-Control = %q", cc)
+	}
+}
+
+func TestAPIArtifactFsFileRejects(t *testing.T) {
+	a, sub, h := streamTestApp(t)
+	a.artifactsDir = t.TempDir()
+	workdir := fsFixtureDir(t)
+	fsSession(t, sub, workdir)
+
+	// Encoded traversal reaches fsRefSafe intact: the mux cleans literal
+	// dot-dot paths with a redirect before the handler ever runs.
+	for _, path := range []string{
+		"/api/sessions/s2/artifacts/fs/%2e%2e/secret.txt",
+		"/api/sessions/s2/artifacts/fs/shots/%2e%2e%2f%2e%2e%2fsecret.txt",
+		"/api/sessions/s2/artifacts/fs/missing.html",
+		"/api/sessions/s2/artifacts/fs/outside.txt",
+		"/api/sessions/s2/artifacts/fs/lvl1/lvl2/lvl3/deep.txt",
+		"/api/sessions/nope/artifacts/fs/report.html",
+	} {
+		res := getRes(t, h, path)
+		if res.Code != http.StatusNotFound {
+			t.Fatalf("%s: code = %d, want 404", path, res.Code)
+		}
+	}
+}
+
+func TestAPIArtifactsWorkdirCaps(t *testing.T) {
+	a, sub, h := streamTestApp(t)
+	a.artifactsDir = t.TempDir()
+	root := t.TempDir()
+	dir := filepath.Join(root, "_artifacts")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 205; i++ {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("f%03d.txt", i)), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fsSession(t, sub, root)
+
+	code, body := getJSON(t, h, "/api/sessions/s2/artifacts")
+	if code != http.StatusOK {
+		t.Fatalf("code = %d", code)
+	}
+	arts, _ := body["artifacts"].([]any)
+	if len(arts) != 200 {
+		t.Fatalf("artifacts = %d, want the 200 cap", len(arts))
 	}
 }
