@@ -141,7 +141,7 @@ func appHandler(sub fs.FS) http.Handler {
 				w.Header().Set("Content-Length", strconv.Itoa(len(gzData)))
 				w.Header().Set("Content-Security-Policy",
 					"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
-						"img-src 'self' data:; connect-src 'self'; font-src 'self'; "+
+						"img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-src 'self'; "+
 						"base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.Header().Set("Cache-Control", "no-store")
@@ -154,7 +154,7 @@ func appHandler(sub fs.FS) http.Handler {
 		// set style attributes, so style-src keeps unsafe-inline.
 		w.Header().Set("Content-Security-Policy",
 			"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
-				"img-src 'self' data:; connect-src 'self'; font-src 'self'; "+
+				"img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-src 'self'; "+
 				"base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

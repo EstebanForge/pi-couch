@@ -58,7 +58,7 @@ func TestAppIndexCSP(t *testing.T) {
 	}
 	defer res.Body.Close()
 	csp := res.Header.Get("Content-Security-Policy")
-	for _, want := range []string{"default-src 'none'", "script-src 'self'", "connect-src 'self'", "style-src 'self' 'unsafe-inline'"} {
+	for _, want := range []string{"default-src 'none'", "script-src 'self'", "connect-src 'self'", "style-src 'self' 'unsafe-inline'", "frame-src 'self'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP missing %q in %q", want, csp)
 		}
