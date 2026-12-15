@@ -1,6 +1,6 @@
 # Dialog module: design and migration plan
 
-Status: agreed 2026-12-15 (grilling session, all decisions settled). Outcome of the architecture review candidate 1 (`architecture-review-20261215-0126.html`).
+Status: migration complete 2026-12-15 (commits efaeab7, e6a1cd2, a30ff8d9, d8830eac; step-5 board check green). Outcome of the architecture review candidate 1 (`architecture-review-20261215-0126.html`).
 
 ## Problem
 
@@ -82,7 +82,7 @@ Each step is one commit, `just ci` green, no deprecated shims left behind.
 2. **Parser.** Move `pidialog.go` + `pidialog_test.go` to `internal/dialog` (`PiDialog`, `PiDialogOption`, `Parse`, `Equal`, `StripEditorChrome`, `EditorPaneEmpty`, `EchoHit`, `ConfirmOnScreen`). `awaiting.go`, `bridge.go`, `api_dialog.go`, `dialogWireFor` import the package. Parser tests move unchanged (same scenarios, new surface).
 3. **Snapshot.** Add `View`, `Registered`, `Registry`, `Parses`, `Drafts`, `Snapshot` with the latch inside. Server: `dialogFor`, `paneDialog`, `paneDialogID`, `paneParseID`, `dialogWireFor`, the `dialogLatch`/`dialogMu` fields and the latch methods are deleted; `api_stream.go` calls `Snapshot` and marshals `View` directly. Port the serving-side tests (dialog card composition, latch-while-flaky, editor prefill, ask exemption).
 4. **Answer.** Add `Driver`, `Request`, `Kind`, `Outcome`, `Answer` with the id gate, claim lifecycle, `stillUp` gates, `read`/settle loops, `editorRewrite`, option walk, auto-submit, and `aimSteps` (defined today in `awaiting.go:134`, used only by the option walk) moved inside. Server: `answerDispatch`, `answerSend`, `answerFreeText`, `editorRewrite`, `answerToggle`, `answerOption`, `maybeAutoSubmit`, `toggleOption` are deleted; `apiDialogAnswer` shrinks to decode, `Meta` lookup, wide event, encode. Port the dispatch tests through `Answer` with a fake `Driver`; the HTTP-level tests shrink to adapter checks (status codes, wide event, bad bodies).
-5. **Board check.** After step 4 the app struct carries three fewer mutexes (`bridgeMu` goes with the registry adapter? no: `bridgeMu` stays, the registry ingestion is server-side; `dialogMu` and the memos mutex leave the struct), and `rg 'parsePiDialog|answerDispatch|dialogWireFor' internal/server` returns only adapter call sites. Run the test-audit pass as a separate follow-up, not inside this migration.
+5. **Board check.** Done 2026-12-15: `dialogMu` and the memos mutex left the app struct (`bridgeMu`, `askMu`, `rewindMu`, `wakeMu` remain; the relays stay separate by design), the moved-symbol sweep over `internal/server` non-test code is empty, and the driver/claims enter the module through lazy adapters so late-wired fixtures and restarts resolve at call time. Two wire bodies the vocabulary below missed turned out to be first-class kinds: `rewrite abandoned` and `control characters`. Run the test-audit pass as separate follow-up work.
 
 ## Test porting rules
 
