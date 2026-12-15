@@ -113,7 +113,9 @@ let conn: ReturnType<typeof connectStream> | null = null;
 export function connectSessions(): () => void {
 	if (conn) return closeSessions;
 	conn = connectStream("/api/stream/sessions", {
-		onEvent: (_name, data) => {
+		onEvent: (name, data) => {
+			// Anything but reset would hit apply() with an undefined total.
+			if (name !== "reset") return;
 			let patch: SessionsPatch;
 			try {
 				patch = JSON.parse(data) as SessionsPatch;

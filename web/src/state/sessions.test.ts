@@ -199,6 +199,11 @@ describe("connectSessions", () => {
 		// Malformed frames are ignored, not thrown.
 		expect(() => source(0).emit("reset", "not json")).not.toThrow();
 		expect(useSessions.getState().total).toBe(2);
+
+		// Only reset-named frames are on the wire contract; anything
+		// else must not reach apply() and clobber total with undefined.
+		source(0).emit("status", JSON.stringify({}));
+		expect(useSessions.getState().total).toBe(2);
 	});
 
 	it("reconnects with backoff and re-baselines from the fresh socket", () => {
@@ -214,6 +219,28 @@ describe("connectSessions", () => {
 			JSON.stringify({ total: 1, sessions: [meta("z", "2026-10-17T12:00:00Z")] }),
 		);
 		expect(useSessions.getState().sessions.map((s) => s.key)).toEqual(["z"]);
+	});
+
+	it("survives a StrictMode connect-close-connect cycle", () => {
+		connectSessions();
+		source(0).open();
+		closeSessions();
+		expect(source(0).closed).toBe(true);
+
+		connectSessions();
+		closeSessions();
+		expect(source(1).closed).toBe(true);
+
+		// The newest generation is live and delivering.
+		connectSessions();
+		expect(FakeEventSource.instances).toHaveLength(3);
+		expect(source(2).closed).toBe(false);
+		source(2).open();
+		source(2).emit(
+			"reset",
+			JSON.stringify({ total: 1, sessions: [meta("k", "2026-10-17T12:00:00Z")] }),
+		);
+		expect(useSessions.getState().sessions.map((s) => s.key)).toEqual(["k"]);
 	});
 
 	it("stops listening after closeSessions", () => {
