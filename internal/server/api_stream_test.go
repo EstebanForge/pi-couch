@@ -408,6 +408,27 @@ func TestJSONSessionsStream(t *testing.T) {
 	}
 }
 
+// An idle stream must still produce traffic: the client's zombie
+// detector reconnects after 45s of silence, and every reconnect
+// carries a full re-baseline. After keepaliveEvery of quiet the loop
+// sends a ping instead.
+func TestSessionsStreamIdlePing(t *testing.T) {
+	_, _, h := streamTestApp(t)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/stream/sessions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	frames := readFrames(t, resp.Body)
+
+	waitFrame(t, frames, 5*time.Second, "reset")
+	// Nothing writes below: the next frame must be the keepalive.
+	waitFrame(t, frames, 45*time.Second, "ping")
+}
+
 // pi reports a session's path at agent start, before the first write
 // lands the jsonl. The stream must hold that window open with an empty
 // reset instead of returning, then deliver a full reset with meta once

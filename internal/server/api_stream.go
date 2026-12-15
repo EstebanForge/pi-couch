@@ -260,6 +260,7 @@ func (a *app) apiStreamSessions(w http.ResponseWriter, r *http.Request) {
 	var lastEntries map[string]entryHash
 	var lastTotal = -1
 	var lastBadges, lastDriven, lastAwaiting []byte
+	var lastSend time.Time
 	field := func(cur []byte, last *[]byte) json.RawMessage {
 		if *last != nil && string(*last) == string(cur) {
 			return nil
@@ -344,6 +345,12 @@ func (a *app) apiStreamSessions(w http.ResponseWriter, r *http.Request) {
 			if writeEventJSON(w, "reset", patch) != nil {
 				return
 			}
+			lastSend = time.Now()
+		} else if !lastSend.IsZero() && time.Since(lastSend) >= keepaliveEvery {
+			if writeEventJSON(w, "ping", nil) != nil {
+				return
+			}
+			lastSend = time.Now()
 		}
 		if !pace.wait(r.Context(), ticks, wake) {
 			return
