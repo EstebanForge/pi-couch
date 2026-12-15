@@ -1,4 +1,4 @@
-package server
+package dialog
 
 import (
 	"os"
@@ -9,7 +9,7 @@ import (
 // The fixtures come from live pi panes probed 2026-10-17 (probe agent
 // in a throwaway workspace, closed after): the rpiv ask-user
 // questionnaire and the pi-git-me commit editor. herdr-web-ui's
-// parsePiDialog (server/prompt.ts) is the parsing discipline these
+// Parse (server/prompt.ts) is the parsing discipline these
 // tests pin: hint at the end above pi's footer, rows above the hint,
 // title and body above the blank.
 
@@ -65,7 +65,7 @@ const plainMenuScreen = `→ Alpha
 55.5k/1.0M tokens`
 
 func TestParsePiDialogAskUser(t *testing.T) {
-	d := parsePiDialog(askUserScreen)
+	d := Parse(askUserScreen)
 	if d == nil {
 		t.Fatal("ask-user screen must parse")
 	}
@@ -106,7 +106,7 @@ const multiAskScreen = ` ←  □ Slice  ■ Named  ✓ Submit →
 ~/.cache/probe-ui (main)`
 
 func TestParsePiDialogMultiQuestion(t *testing.T) {
-	d := parsePiDialog(multiAskScreen)
+	d := Parse(multiAskScreen)
 	if d == nil {
 		t.Fatal("multi-question screen must parse")
 	}
@@ -132,7 +132,7 @@ func TestParsePiDialogMultiQuestionCapture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := parsePiDialog(string(raw))
+	d := Parse(string(raw))
 	if d == nil {
 		t.Fatal("the live multi-question capture must parse")
 	}
@@ -158,7 +158,7 @@ func TestParsePiDialogEditorFromLiveCapture(t *testing.T) {
 	if err != nil {
 		t.Skipf("live capture not present outside the probe machine: %v", err)
 	}
-	d := parsePiDialog(string(raw))
+	d := Parse(string(raw))
 	if d == nil {
 		t.Fatal("editor screen must parse")
 	}
@@ -187,7 +187,7 @@ func TestParsePiDialogEditor(t *testing.T) {
 		"──────────────────────────────────────────\n" +
 		"~/.cache/probe-ui (main)\n" +
 		"↑189k ↓825 $0.030 6.0%/1.0M (auto)   (zai) glm-5.3-flash · high\n"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil {
 		t.Fatal("editor screen must parse")
 	}
@@ -203,12 +203,12 @@ func TestParsePiDialogEditor(t *testing.T) {
 }
 
 func TestParsePiDialogPlainMenuAndConfirm(t *testing.T) {
-	m := parsePiDialog(plainMenuScreen)
+	m := Parse(plainMenuScreen)
 	if m == nil || m.Kind != "select" || len(m.Options) != 3 ||
 		m.Options[0].Label != "Alpha" || m.Cursor != 0 {
 		t.Fatalf("menu = %+v", m)
 	}
-	c := parsePiDialog(confirmScreen)
+	c := Parse(confirmScreen)
 	if c == nil || c.Kind != "select" || len(c.Options) != 2 ||
 		c.Options[0].Label != "Yes" || c.Options[1].Label != "No" {
 		t.Fatalf("confirm = %+v", c)
@@ -219,7 +219,7 @@ func TestParsePiDialogPlainMenuAndConfirm(t *testing.T) {
 }
 
 func TestParsePiDialogConfirmInset152(t *testing.T) {
-	d := parsePiDialog(confirmScreen152)
+	d := Parse(confirmScreen152)
 	if d == nil || d.Kind != "select" || len(d.Options) != 2 ||
 		d.Options[0].Label != "Yes" || d.Options[1].Label != "No" || d.Cursor != 0 {
 		t.Fatalf("inset confirm = %+v", d)
@@ -233,7 +233,7 @@ func TestParsePiDialogRefusals(t *testing.T) {
 		"empty":                            "",
 	}
 	for name, screen := range cases {
-		if d := parsePiDialog(screen); d != nil {
+		if d := Parse(screen); d != nil {
 			t.Errorf("%s: parsed %+v", name, d)
 		}
 	}
@@ -242,7 +242,7 @@ func TestParsePiDialogRefusals(t *testing.T) {
 func TestParsePiDialogWrappedHint(t *testing.T) {
 	// A phone-width pane wraps the hint; pi's footer follows it.
 	screen := "→ Alpha\n  Beta\n↑↓ navigate  enter select\nescape/ctrl+c cancel\n~/proj\n55.5k/1.0M tokens\n"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil || len(d.Options) != 2 {
 		t.Fatalf("wrapped hint must still parse: %+v", d)
 	}
@@ -254,7 +254,7 @@ func TestParsePiDialogWrappedHint(t *testing.T) {
 // distinct kind, so answer paths never mistake it for a menu.
 func TestParsePiDialogInputMode(t *testing.T) {
 	screen := " Color\n Which flavor?\n\n > pizza_\n enter submit  escape/ctrl+c cancel\n~/.cache (main)\n↑59k ↓367 (zai) glm"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil || d.Kind != "input" {
 		t.Fatalf("input screen must parse as input: %+v", d)
 	}
@@ -269,7 +269,7 @@ func TestParsePiDialogInputMode(t *testing.T) {
 	}
 
 	bare := " enter submit  escape/ctrl+c cancel\n"
-	if d := parsePiDialog(bare); d == nil || d.Kind != "input" || d.Title != "" {
+	if d := Parse(bare); d == nil || d.Kind != "input" || d.Title != "" {
 		t.Errorf("bare input line must still parse: %+v", d)
 	}
 }
@@ -283,7 +283,7 @@ func TestParsePiDialogAskInputMode(t *testing.T) {
 	empty := " Drink\n Coffee or tea?\n\n  1. Coffee\n     Coffee\n  2. Tea\n     Tea\n❯ 3.\n" +
 		" Enter to select · ↑/↓ to navigate · Esc to cancel · Ctrl+] to collapse · Shift+Enter for newline · Ctrl+U to clear\n" +
 		"~/.cache/probe-ft"
-	d := parsePiDialog(empty)
+	d := Parse(empty)
 	if d == nil || !d.InputMode {
 		t.Fatalf("empty-draft input paint must parse with InputMode: %+v", d)
 	}
@@ -299,7 +299,7 @@ func TestParsePiDialogAskInputMode(t *testing.T) {
 
 	typed := " Drink\n Coffee or tea?\n\n  1. Coffee\n     Coffee\n  2. Tea\n     Tea\n❯ 3. mint\n" +
 		" Enter to select · ↑/↓ to navigate · Esc to cancel · Ctrl+] to collapse · Shift+Enter for newline · Ctrl+U to clear"
-	d = parsePiDialog(typed)
+	d = Parse(typed)
 	if d == nil || !d.InputMode || d.Cursor != 2 {
 		t.Fatalf("typed paint must parse with InputMode: %+v", d)
 	}
@@ -314,7 +314,7 @@ func TestParsePiDialogAskInputMode(t *testing.T) {
 func TestParsePiDialogMultiSelectHint(t *testing.T) {
 	screen := " Pick\n Toppings?\n\n❯ 1. Cheese\n     Cheese\n  2. Ham\n     Ham\n  3. Type something.\n" +
 		" Enter to select · ↑/↓ to navigate · Space to toggle · n to add notes · Esc to cancel · Ctrl+] to collapse"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil || d.Kind != "select" || d.InputMode {
 		t.Fatalf("multi resting hint must parse as resting select: %+v", d)
 	}
@@ -342,7 +342,7 @@ func TestParsePiDialogEditorScrollDown(t *testing.T) {
 		"────── ↓ 5 more ──────\n" +
 		"────────────────────────────────────────────────────────────\n\n" +
 		" enter submit  shift+enter/ctrl+j newline  escape/ctrl+c cancel  ctrl+g external editor"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil || d.Kind != "editor" {
 		t.Fatalf("parse: %+v", d)
 	}
@@ -375,7 +375,7 @@ func TestParsePiDialogEditorScrolledSpacers(t *testing.T) {
 		" enter submit  shift+enter/ctrl+j newline  escape/ctrl+c cancel  ctrl+g external editor\n" +
 		"\n" +
 		"────────────────────────────────────────────────────────────\n"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil || d.Kind != "editor" {
 		t.Fatalf("parse: %+v", d)
 	}
@@ -406,7 +406,7 @@ func TestParsePiDialogEditorScrolledSpacersWrappedTitle(t *testing.T) {
 		" enter submit  shift+enter/ctrl+j newline  escape/ctrl+c cancel  ctrl+g external editor\n" +
 		"\n" +
 		"──────────────────────────────────────\n"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil || d.Kind != "editor" {
 		t.Fatalf("parse: %+v", d)
 	}
@@ -426,7 +426,7 @@ func TestParsePiDialogEditorScrolledSpacerJunkGuard(t *testing.T) {
 		" enter submit  shift+enter/ctrl+j newline  escape/ctrl+c cancel  ctrl+g external editor\n" +
 		"\n" +
 		"──────────────────────────────────────\n"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil || d.Kind != "editor" {
 		t.Fatalf("parse: %+v", d)
 	}
@@ -444,7 +444,7 @@ func TestParsePiDialogEditorScrolled(t *testing.T) {
 		"the visible tail\nlines two\n" +
 		"────────────────────────────────────────────────────────────\n\n" +
 		" enter submit  shift+enter/ctrl+j newline  escape/ctrl+c cancel  ctrl+g external editor"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil || d.Kind != "editor" {
 		t.Fatalf("parse: %+v", d)
 	}
@@ -470,7 +470,7 @@ func TestParsePiDialogEditorBufferKeepsBlank(t *testing.T) {
 		"feat: subject here\n\nbody line one\nbody line two\n" +
 		"────────────────────────────────────────────────────────────\n\n" +
 		" enter submit  shift+enter/ctrl+j newline  escape/ctrl+c cancel  ctrl+g external editor"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil || d.Kind != "editor" {
 		t.Fatalf("parse: %+v", d)
 	}
@@ -486,7 +486,7 @@ func TestParsePiDialogEditorBufferKeepsBlank(t *testing.T) {
 }
 
 // The empty gate needs to tell an emptied editor (rules with nothing
-// between them) from a gone dialog - parsePiDialog returns nil for
+// between them) from a gone dialog - Parse returns nil for
 // both, which would make the gate re-sweep a closed dialog forever.
 func TestEditorPaneEmpty(t *testing.T) {
 	empty := " Commit staged changes with this message?\n" +
@@ -499,19 +499,19 @@ func TestEditorPaneEmpty(t *testing.T) {
 		"feat: subject\n\nbody\n" +
 		"────────────────────────────────────────────\n\n" +
 		" enter submit  shift+enter/ctrl+j newline  escape/ctrl+c cancel  ctrl+g external editor"
-	if !editorPaneEmpty(empty) {
+	if !EditorPaneEmpty(empty) {
 		t.Fatal("emptied editor not detected")
 	}
-	if editorPaneEmpty(full) {
+	if EditorPaneEmpty(full) {
 		t.Fatal("full editor read as empty")
 	}
-	if editorPaneEmpty("some transcript text\nand more") {
+	if EditorPaneEmpty("some transcript text\nand more") {
 		t.Fatal("non-editor read as empty")
 	}
 }
 
 // The emptied editor must stay visible to the wire: the sweep that
-// emptied it leaves a state parsePiDialog reads as nil.
+// emptied it leaves a state Parse reads as nil.
 // Without a draft the card still shows the painted tail, but pi's
 // divider rules and the scroll indicator must never ride into the
 // message box as prefilled junk.
@@ -527,14 +527,14 @@ func TestStripEditorChrome(t *testing.T) {
 		"",
 		"The real body line.",
 	}, "\n")
-	got := stripEditorChrome(body)
+	got := StripEditorChrome(body)
 	want := "fix(sync): close the cycle\n\nThe real body line."
 	if got != want {
 		t.Fatalf("strip %q, want %q", got, want)
 	}
 	// A real message line made of dashes is a casualty only in this
 	// degraded path; unscrolled panes never reach the helper.
-	if s := stripEditorChrome("subject\n---\nbody"); s != "subject\nbody" {
+	if s := StripEditorChrome("subject\n---\nbody"); s != "subject\nbody" {
 		t.Fatalf("plain %q", s)
 	}
 }
@@ -549,14 +549,14 @@ func TestPiEmptyEditorDialog(t *testing.T) {
 		"~/.cache/probe (main)\n" +
 		"↑181k ↓1.2k R181k CH98.9% $0.033 6.1%/1.0M (auto)\n" +
 		"💻 example-box"
-	d := piEmptyEditorDialog(empty)
+	d := EmptyEditorDialog(empty)
 	if d == nil || d.Kind != "editor" || d.Title != "Commit staged changes with this message?" || d.Body != "" {
 		t.Fatalf("empty editor: %+v", d)
 	}
-	if piEmptyEditorDialog(editorPaint("feat: still full\n")) != nil {
+	if EmptyEditorDialog(editorPaint("feat: still full\n")) != nil {
 		t.Fatal("non-empty editor matched")
 	}
-	if piEmptyEditorDialog("plain transcript, no dialog") != nil {
+	if EmptyEditorDialog("plain transcript, no dialog") != nil {
 		t.Fatal("prose matched")
 	}
 }
@@ -564,7 +564,7 @@ func TestPiEmptyEditorDialog(t *testing.T) {
 func TestParsePiDialogMultiSelectRealRows(t *testing.T) {
 	screen := " Colors\n Choose colors\n❯ 1. [ ] Red\n  Include red.\n  2. [✔] Green\n  Include green.\n  3. [ ] Blue\n  Include blue.\n  4. [ ] Type something.\n  Submit\n" +
 		" Enter to select · ↑/↓ to navigate · space to toggle · Esc to cancel"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil {
 		t.Fatal("multi-select did not parse")
 	}
@@ -585,8 +585,20 @@ func TestParsePiDialogMultiSelectRealRows(t *testing.T) {
 func TestParsePiDialogMultiSelectInputHint(t *testing.T) {
 	screen := " Colors\n Choose colors\n  1. [ ] Red\n  2. [ ] Green\n❯ 3. [ ]\n" +
 		" Enter to select · ↑/↓ to navigate · space to toggle · Esc to cancel · Shift+Enter for newline · Ctrl+U to clear"
-	d := parsePiDialog(screen)
+	d := Parse(screen)
 	if d == nil || !d.InputMode {
 		t.Fatalf("multi-select input mode not detected: %+v", d)
 	}
+}
+
+// editorPaint builds pi's editor overlay paint with the given buffer
+// body; an empty body is the emptied editor the answer flow's gate
+// must see before it types. Same fixture builder as the server-side
+// dialog card tests.
+func editorPaint(body string) string {
+	return " Commit staged changes with this message?\n" +
+		"────────────────────────────────────────────\n" +
+		body +
+		"────────────────────────────────────────────\n\n" +
+		" enter submit  shift+enter/ctrl+j newline  escape/ctrl+c cancel  ctrl+g external editor"
 }

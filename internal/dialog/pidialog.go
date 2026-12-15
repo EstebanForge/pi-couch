@@ -1,4 +1,4 @@
-package server
+package dialog
 
 import (
 	"regexp"
@@ -13,18 +13,18 @@ func piOwnAnswerLabel(label string) bool {
 	return piOwnAnswerRe.MatchString(label) || piNumericOwnAnswerRe.MatchString(label)
 }
 
-// parsePiDialog reads one blocking pi dialog off a pane screen: the
+// Parse reads one blocking pi dialog off a pane screen: the
 // hint bar at the end (above pi's own footer) names the widget kind,
 // the rows above it are what its arrows move through, and the lines
 // above the blank are what the dialog asks. This is herdr-web-ui's
-// parsePiDialog discipline (server/prompt.ts), narrowed to pi's hint
+// Parse discipline (server/prompt.ts), narrowed to pi's hint
 // family: the rpiv ask-user questionnaire, the extension editor, the
 // plain select/confirm menu and the input line. pi's /model picker
 // draws rows too but its hint names Ctrl+S to save a default, so it
 // must never parse - answering that from a card would switch pi's
 // default model.
 
-type piDialogOption struct {
+type PiDialogOption struct {
 	Label       string
 	Description string
 	Number      int
@@ -33,11 +33,11 @@ type piDialogOption struct {
 	Next        bool
 }
 
-type piDialog struct {
+type PiDialog struct {
 	Kind    string // "select", "editor" or "input"
 	Title   string
 	Body    string
-	Options []piDialogOption
+	Options []PiDialogOption
 	Cursor  int
 	// InputMode marks the questionnaire's free-text state: the cursor
 	// sits on the "Type something." row and its label is now the live
@@ -78,7 +78,9 @@ var (
 	// label is replaced by the live draft and the hint gains the
 	// newline/clear segments. Captured live 2026-10-17.
 	piAskInputHintRe = regexp.MustCompile(`(?i)enter to select\s*[·•]\s*↑/↓ to navigate(\s*[·•]\s*space to toggle)?\s*[·•]\s*esc to cancel.*shift\+enter for newline`)
-	// pi's plain menu and input hints, shared with awaiting.go.
+	// pi's plain menu and input hints, the second and third hint
+	// families piHintKind recognizes; the menu hint also backs
+	// ConfirmOnScreen below.
 	// piRowCursorRe marks the row pi's cursor sits on.
 	piRowCursorRe  = regexp.MustCompile(`^[→❯›➜]\s*\S`)
 	piCursorMarkRe = regexp.MustCompile(`^[→❯›➜]\s*`)
@@ -116,24 +118,24 @@ func piHintKind(plain string) (kind string, hintIndex int) {
 		switch {
 		case piEditorHintRe.MatchString(joined):
 			return "editor", i
-		case piMenuHintRe.MatchString(joined):
+		case menuHintRe.MatchString(joined):
 			return "select", i
 		case piAskInputHintRe.MatchString(joined):
 			return "askinput", i
 		case piAskHintRe.MatchString(joined):
 			return "select", i
-		case piInputHintRe.MatchString(joined):
+		case inputHintRe.MatchString(joined):
 			return "input", i
 		}
 	}
 	return "", -1
 }
 
-// parsePiDialog extracts the dialog a pane shows, or nil when no pi
+// Parse extracts the dialog a pane shows, or nil when no pi
 // dialog hint anchors the screen. The multi-question tab bar's
 // answered markers ride along on whatever dialog the paint holds.
-func parsePiDialog(text string) *piDialog {
-	d := parsePiDialogInner(text)
+func Parse(text string) *PiDialog {
+	d := parseInner(text)
 	if d == nil {
 		return nil
 	}
@@ -149,7 +151,7 @@ func parsePiDialog(text string) *piDialog {
 	return d
 }
 
-func parsePiDialogInner(text string) *piDialog {
+func parseInner(text string) *PiDialog {
 	if text == "" {
 		return nil
 	}
@@ -182,7 +184,7 @@ func parsePiDialogInner(text string) *piDialog {
 // the hint and optionally a >-led line holding the current draft. No
 // rows and no cursor - that is what separates it from a menu whose
 // text merely sits over an input hint.
-func parsePiInputBlock(lines []string) *piDialog {
+func parsePiInputBlock(lines []string) *PiDialog {
 	var head []string
 	for i := len(lines); i > 0 && len(head) < 8; i-- {
 		line := strings.TrimSpace(lines[i-1])
@@ -200,7 +202,7 @@ func parsePiInputBlock(lines []string) *piDialog {
 		}
 		head = append([]string{line}, head...)
 	}
-	d := &piDialog{Kind: "input"}
+	d := &PiDialog{Kind: "input"}
 	if len(head) > 0 {
 		d.Title = head[0]
 		d.Body = strings.Join(head[1:], "\n")
@@ -213,7 +215,7 @@ func parsePiInputBlock(lines []string) *piDialog {
 // bound the buffer - a blank line inside it is content (a commit
 // message's subject/body separator) - and the viewport may have
 // scrolled its top off the pane, so Body is whatever is painted.
-func parsePiEditorBlock(lines []string) *piDialog {
+func parsePiEditorBlock(lines []string) *PiDialog {
 	i := len(lines)
 	for i > 0 && strings.TrimSpace(lines[i-1]) == "" {
 		i--
@@ -259,7 +261,7 @@ func parsePiEditorBlock(lines []string) *piDialog {
 	if len(buf) == 0 {
 		return nil
 	}
-	d := &piDialog{Kind: "editor", Body: strings.Join(buf, "\n"), Scrolled: scrolled, HiddenAbove: hiddenAbove, HiddenBelow: hiddenBelow}
+	d := &PiDialog{Kind: "editor", Body: strings.Join(buf, "\n"), Scrolled: scrolled, HiddenAbove: hiddenAbove, HiddenBelow: hiddenBelow}
 	// The scroll rule replaced the buffer's top edge, so the unscrolled
 	// title walk below would wear the scroll line as the title; recover
 	// the overlay's title from above the indicator instead.
@@ -339,12 +341,12 @@ func parsePiEditorBlock(lines []string) *piDialog {
 // non-row is the row below it's description (pi paints it under its
 // row, so reading upward it arrives first and buffers); anything else
 // ends the block, and the run above it is the title and body.
-func parsePiRowsBlock(lines []string, kind string) *piDialog {
+func parsePiRowsBlock(lines []string, kind string) *PiDialog {
 	end := len(lines)
 	for end > 0 && strings.TrimSpace(lines[end-1]) == "" {
 		end--
 	}
-	var opts []piDialogOption
+	var opts []PiDialogOption
 	var rest []string // painted lines met before the row they belong to
 	belowAtMark := -1
 	numberedSeen := false
@@ -379,14 +381,14 @@ func parsePiRowsBlock(lines []string, kind string) *piDialog {
 		}
 		if numbered {
 			clean, checkbox, checked := piCheckboxState(label)
-			opts = append([]piDialogOption{{Label: clean, Description: strings.Join(rest, " "), Number: piRowNumber(raw), Checkbox: checkbox, Checked: checked}}, opts...)
+			opts = append([]PiDialogOption{{Label: clean, Description: strings.Join(rest, " "), Number: piRowNumber(raw), Checkbox: checkbox, Checked: checked}}, opts...)
 			numberedSeen = true
 		} else if len(rest) > 0 {
 			// A plain menu's wrapped option rest continues the label.
-			opts = append([]piDialogOption{{Label: strings.Join(append([]string{label}, rest...), " ")}}, opts...)
+			opts = append([]PiDialogOption{{Label: strings.Join(append([]string{label}, rest...), " ")}}, opts...)
 			rest = nil
 		} else {
-			opts = append([]piDialogOption{{Label: label, Next: strings.EqualFold(label, "submit") || strings.EqualFold(label, "next")}}, opts...)
+			opts = append([]PiDialogOption{{Label: label, Next: strings.EqualFold(label, "submit") || strings.EqualFold(label, "next")}}, opts...)
 		}
 		rest = nil
 		if piRowCursorRe.MatchString(strings.TrimLeft(raw, " ")) {
@@ -402,7 +404,7 @@ done:
 		// anything else is prose that happens to sit over a hint.
 		return nil
 	}
-	d := &piDialog{Kind: kind, Options: opts, Cursor: len(opts) - 1 - belowAtMark}
+	d := &PiDialog{Kind: kind, Options: opts, Cursor: len(opts) - 1 - belowAtMark}
 	// Title and body: the non-blank run above the rows, first line the
 	// title, bounded by a blank or pi's divider.
 	var head []string
@@ -483,11 +485,11 @@ func indentOf(raw string) int {
 	return len(raw) - len(strings.TrimLeft(raw, " "))
 }
 
-// piDialogEqual reports whether two parses carry the same dialog
+// Equal reports whether two parses carry the same dialog
 // content. Pointers always differ between parses, so the detector's
 // change detection needs a value comparison; option order matters (it
 // drives the answer walk).
-func piDialogEqual(a, b *piDialog) bool {
+func Equal(a, b *PiDialog) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
@@ -503,17 +505,17 @@ func piDialogEqual(a, b *piDialog) bool {
 	return true
 }
 
-// editorPaneEmpty reports whether a pane reads as pi's editor dialog
+// EditorPaneEmpty reports whether a pane reads as pi's editor dialog
 // with an emptied buffer: the hint and the closing rule present, no
 // content between the rules. pi paints its status footer below the
 // hint, so the hint line is anchored first and the footer ignored.
-// parsePiDialog cannot make that call - it returns nil for both an
+// Parse cannot make that call - it returns nil for both an
 // emptied editor and a gone dialog - and the answer flow's empty gate
 // must never re-sweep a dialog that closed.
-// stripEditorChrome drops pi's divider rules and the scroll
+// StripEditorChrome drops pi's divider rules and the scroll
 // indicator from a scrolled fragment served without a draft, so the
 // card never prefills chrome junk above the visible message tail.
-func stripEditorChrome(body string) string {
+func StripEditorChrome(body string) string {
 	kept := make([]string, 0, 8)
 	sawContent := false
 	for _, line := range strings.Split(body, "\n") {
@@ -535,7 +537,7 @@ func stripEditorChrome(body string) string {
 	return strings.Join(kept, "\n")
 }
 
-func editorPaneEmpty(text string) bool {
+func EditorPaneEmpty(text string) bool {
 	lines := strings.Split(text, "\n")
 	hint := -1
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -568,12 +570,12 @@ func editorPaneEmpty(text string) bool {
 	return false
 }
 
-// piEmptyEditorDialog recognizes an editor overlay whose buffer the
-// answer flow already emptied: parsePiDialog refuses an empty buffer,
+// EmptyEditorDialog recognizes an editor overlay whose buffer the
+// answer flow already emptied: Parse refuses an empty buffer,
 // but the state is real and must stay answerable, or the wire loses
 // the dialog and the card dead-ends mid-edit.
-func piEmptyEditorDialog(text string) *piDialog {
-	if !editorPaneEmpty(text) {
+func EmptyEditorDialog(text string) *PiDialog {
+	if !EditorPaneEmpty(text) {
 		return nil
 	}
 	lines := strings.Split(text, "\n")
@@ -596,5 +598,38 @@ func piEmptyEditorDialog(text string) *piDialog {
 		}
 		break
 	}
-	return &piDialog{Kind: "editor", Title: title}
+	return &PiDialog{Kind: "editor", Title: title}
 }
+
+// EchoHit reports whether the pane echoes the typed answer. The
+// comparison ignores all whitespace (NBSP included): pi paints the
+// cursor as an NBSP cell and a phone-width pane wraps long drafts
+// across rows, so a raw Contains misses both.
+func EchoHit(pane, want string) bool {
+	flat := func(s string) string {
+		s = ansiRe.ReplaceAllString(s, "")
+		s = strings.Join(strings.Fields(s), "")
+		return s
+	}
+	return strings.Contains(flat(pane), flat(want))
+}
+
+// ConfirmOnScreen reports whether pi's select/confirm menu hint is on
+// the visible screen: the re-read discipline before answering. The
+// screen read is the visible surface only, so a buried, answered
+// dialog in scrollback cannot satisfy it.
+func ConfirmOnScreen(text string) bool {
+	plain := ansiRe.ReplaceAllString(text, "")
+	return menuHintRe.MatchString(plain)
+}
+
+var (
+	ansiRe     = regexp.MustCompile("\x1b\\[[0-9;?]*[a-zA-Z]|\x1b\\][^\x07]*\x07")
+	menuHintRe = regexp.MustCompile(`(?i)\x{2191}\x{2193}\s+navigate\s+enter\s+select\s+escape/ctrl\+c\s+cancel`)
+)
+
+var (
+	// pi's plain input-line hint, a second hint family piHintKind
+	// recognizes; the menu hint lives with ConfirmOnScreen above.
+	inputHintRe = regexp.MustCompile(`(?i)enter\s+submit\s+escape/ctrl\+c\s+cancel`)
+)

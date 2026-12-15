@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
@@ -44,6 +45,10 @@ var (
 	// reads "enter submit  escape/ctrl+c cancel".
 	piMenuHintRe  = regexp.MustCompile(`(?i)\x{2191}\x{2193}\s+navigate\s+enter\s+select\s+escape/ctrl\+c\s+cancel`)
 	piInputHintRe = regexp.MustCompile(`(?i)enter\s+submit\s+escape/ctrl\+c\s+cancel`)
+	// The questionnaire hint families, mirrored from internal/dialog's
+	// parser: the detector only needs their presence as a cheap cue.
+	piAskHintRe      = regexp.MustCompile(`(?i)enter to select\s*[·•]\s*↑/↓ to navigate(\s*[·•]\s*(space to toggle|n to add (?:a )?notes?|tab to switch questions))*\s*[·•]\s*esc to cancel`)
+	piAskInputHintRe = regexp.MustCompile(`(?i)enter to select\s*[·•]\s*↑/↓ to navigate(\s*[·•]\s*space to toggle)?\s*[·•]\s*esc to cancel.*shift\+enter for newline`)
 	// The extension editor paints a lone "ctrl+g external editor" hint.
 	externalEditorRe = regexp.MustCompile(`(?i)external editor`)
 	// SelectList renders its position as a standalone "(n/m)" line.
@@ -120,10 +125,10 @@ func dialogOpen(text string) bool {
 type paneState struct {
 	awaiting bool
 	queue    []string
-	dialog   *piDialog
+	dialog   *dialog.PiDialog
 }
 
-// parseMenu's job moved to parsePiDialog (pidialog.go), which reads
+// parseMenu's job moved to dialog.Parse (internal/dialog), which reads
 // every pi hint family - the plain select menu, the rpiv questionnaire,
 // the editor overlay and the input line - off the same screen.
 
@@ -207,10 +212,10 @@ func (d *awaitingDetector) tick(ctx context.Context) {
 			// queued session as waiting for input).
 			st.awaiting = dialogOpen(plain)
 			st.queue = parseFollowUpQueue(plain)
-			st.dialog = parsePiDialog(pr.Text)
+			st.dialog = dialog.Parse(pr.Text)
 			if st.dialog != nil {
 				delete(d.emptySeen, a.Session.Value)
-			} else if e := piEmptyEditorDialog(plain); e != nil {
+			} else if e := dialog.EmptyEditorDialog(plain); e != nil {
 				// One paint proves nothing: a just-submitted dialog's
 				// repaint can transiently read as an emptied editor and
 				// would flash an empty card. A real stuck editor survives
@@ -228,7 +233,7 @@ func (d *awaitingDetector) tick(ctx context.Context) {
 			nextIDs[a.Session.Value] = a.PaneID
 		}
 		prev, ok := d.pane[a.Session.Value]
-		if !ok || prev.awaiting != st.awaiting || !piDialogEqual(prev.dialog, st.dialog) || !slices.Equal(prev.queue, st.queue) {
+		if !ok || prev.awaiting != st.awaiting || !dialog.Equal(prev.dialog, st.dialog) || !slices.Equal(prev.queue, st.queue) {
 			changed = true
 		}
 	}
@@ -296,7 +301,7 @@ func parseFollowUpQueue(plain string) []string {
 }
 
 // parsed returns the parsed pi dialog for a session path, or nil.
-func (d *awaitingDetector) parsed(path string) *piDialog {
+func (d *awaitingDetector) parsed(path string) *dialog.PiDialog {
 	if d == nil {
 		return nil
 	}

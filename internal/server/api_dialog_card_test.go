@@ -11,8 +11,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 	"github.com/EstebanForge/pi-couch/internal/hc"
 )
+
+// askUserScreen is a live-paint rpiv questionnaire fixture; the
+// canonical copy with provenance lives in internal/dialog's tests.
+const askUserScreen = ` Color
+ Which color, Red or Blue?
+❯ 1. Red
+     Pick red.
+  2. Blue
+     Pick blue.
+  3. Type something.
+ Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel · Ctrl+] to collapse
+~/.cache/probe-ui (main)
+↑59k ↓367 $0.009 5.9%/1.0M (auto)   (zai) glm-5.3-flash · high`
 
 // editorPaint builds pi's editor overlay paint with the given buffer
 // body; an empty body is the emptied editor the answer flow's gate
@@ -341,7 +355,7 @@ func TestDialogAnswerEscapeDifferentDialogStillCancels(t *testing.T) {
 	other := " Sizes\n Pick a size\n❯ 1. Small\n  2. Large\n  Submit\n" +
 		" Enter to select · ↑/↓ to navigate · Esc to cancel"
 	a, f, sessPath := cardHCApp(t, BridgeDialog{}, before, other, other, other)
-	stale := paneParseID(sessPath, parsePiDialog(before))
+	stale := paneParseID(sessPath, dialog.Parse(before))
 	rec := postAnswer(t, a, `{"id":"`+stale+`","answer":"escape"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("escape code=%d body=%s", rec.Code, rec.Body.String())

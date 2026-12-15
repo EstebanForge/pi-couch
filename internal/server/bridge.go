@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 )
 
 // The pi-couch bridge extension (extensions/pi-couch-bridge.ts) posts
@@ -78,7 +80,7 @@ func (a *app) paneDialogID(sessionPath string) string {
 // paneParseID is the pane-dialog identity used by the answer path's
 // re-read: the same hash over a fresh parse must match the id the
 // request targeted, or the pane shows a different dialog now.
-func paneParseID(sessionPath string, p *piDialog) string {
+func paneParseID(sessionPath string, p *dialog.PiDialog) string {
 	h := fnv.New64a()
 	h.Write([]byte(sessionPath))
 	h.Write([]byte{0x1f})

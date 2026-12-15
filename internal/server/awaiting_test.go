@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 	"github.com/EstebanForge/pi-couch/internal/hc"
 )
 
@@ -206,7 +207,7 @@ func TestParseMenuScreens(t *testing.T) {
 		"\n" +
 		"/tmp/repo (main)\n" +
 		"92k context"
-	m := parsePiDialog(selectScreen)
+	m := dialog.Parse(selectScreen)
 	if m == nil {
 		t.Fatal("select screen parsed nil")
 	}
@@ -218,7 +219,7 @@ func TestParseMenuScreens(t *testing.T) {
 	}
 
 	mid := "title\n\n→ alpha\n  beta\n  gamma\n\n↑↓ navigate  enter select  escape/ctrl+c cancel\n"
-	if m := parsePiDialog(mid); m == nil || m.Cursor != 0 || m.Options[1].Label != "beta" || m.Title != "title" {
+	if m := dialog.Parse(mid); m == nil || m.Cursor != 0 || m.Options[1].Label != "beta" || m.Title != "title" {
 		t.Fatalf("mid=%v", m)
 	}
 	if aimSteps(0, 2, 3) != 2 || aimSteps(2, 1, 3) != 2 || aimSteps(1, 1, 3) != 0 {
@@ -226,14 +227,14 @@ func TestParseMenuScreens(t *testing.T) {
 	}
 
 	wrapped := "→ the first option that is quite long and\ncontinues here\n  short\n\n↑↓ navigate  enter select  escape/ctrl+c cancel\n"
-	if m := parsePiDialog(wrapped); m == nil || m.Options[0].Label != "the first option that is quite long and continues here" {
+	if m := dialog.Parse(wrapped); m == nil || m.Options[0].Label != "the first option that is quite long and continues here" {
 		t.Fatalf("wrapped=%v", m)
 	}
 
-	if parsePiDialog("just prose, no dialog here\n") != nil {
+	if dialog.Parse("just prose, no dialog here\n") != nil {
 		t.Fatal("prose parsed as menu")
 	}
-	if parsePiDialog("→ orphan rows without any hint\n") != nil {
+	if dialog.Parse("→ orphan rows without any hint\n") != nil {
 		t.Fatal("hint-less rows parsed as menu")
 	}
 }

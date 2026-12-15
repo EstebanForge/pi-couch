@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 	"github.com/EstebanForge/pi-couch/internal/driver"
 	"github.com/EstebanForge/pi-couch/internal/pi"
 )
@@ -168,7 +169,7 @@ func (a *app) dialogWireFor(path string, d BridgeDialog, ok bool) *dialogWire {
 				} else {
 					// No draft in reach: show the painted tail without
 					// pi's divider and scroll chrome around it.
-					w.Body = stripEditorChrome(w.Body)
+					w.Body = dialog.StripEditorChrome(w.Body)
 				}
 			}
 		}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
@@ -132,7 +133,7 @@ func (a *app) answerDispatch(w http.ResponseWriter, r *http.Request, answer, tex
 	}
 	// stillUp reports whether the re-read shows the targeted dialog.
 	stillUp := func(screen string) bool {
-		p := parsePiDialog(screen)
+		p := dialog.Parse(screen)
 		if p == nil {
 			return false
 		}
@@ -154,7 +155,7 @@ func (a *app) answerDispatch(w http.ResponseWriter, r *http.Request, answer, tex
 		if !ok {
 			return args
 		}
-		if p := parsePiDialog(screen); p != nil {
+		if p := dialog.Parse(screen); p != nil {
 			args = append(args, "parse_ok", true, "parsed_title", p.Title, "expect_title", expectTitle)
 		} else {
 			args = append(args, "parse_ok", false, "expect_title", expectTitle)
@@ -199,7 +200,7 @@ func (a *app) answerDispatch(w http.ResponseWriter, r *http.Request, answer, tex
 		// instead of committing a buffer the user never saw. A scrolled
 		// editor paints only the tail, so it rests on the identity gate.
 		// Rewriting a buffer is the type verb's job (editorRewrite).
-		if m := parsePiDialog(screen); m != nil && m.Kind == "editor" {
+		if m := dialog.Parse(screen); m != nil && m.Kind == "editor" {
 			if answer != "yes" {
 				a.logger.Warn("dialog answer refused", "cause", "editor has no no", "session", path)
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "changed"})
@@ -216,7 +217,7 @@ func (a *app) answerDispatch(w http.ResponseWriter, r *http.Request, answer, tex
 			}
 			return a.answerSend(w, ctx, drv, addr, "", []string{"enter"}), true
 		}
-		if !piConfirmOnScreen(screen) {
+		if !dialog.ConfirmOnScreen(screen) {
 			a.logger.Warn("dialog answer refused", "cause", "confirm off screen", "session", path)
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "changed"})
 			return false, true
@@ -251,16 +252,16 @@ func (a *app) answerDispatch(w http.ResponseWriter, r *http.Request, answer, tex
 	}
 }
 
-func toggleOption(m *piDialog, want string) (piDialogOption, bool) {
+func toggleOption(m *dialog.PiDialog, want string) (dialog.PiDialogOption, bool) {
 	if m == nil || m.InputMode {
-		return piDialogOption{}, false
+		return dialog.PiDialogOption{}, false
 	}
 	for _, o := range m.Options {
 		if o.Checkbox && o.Number > 0 && strings.TrimSpace(o.Label) == strings.TrimSpace(want) {
 			return o, true
 		}
 	}
-	return piDialogOption{}, false
+	return dialog.PiDialogOption{}, false
 }
 
 // answerSend pushes one text-or-keys step and reports. Key presses and
@@ -298,7 +299,7 @@ func (a *app) answerFreeText(w http.ResponseWriter, ctx context.Context, drv dri
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "control characters are not supported"})
 		return false, false
 	}
-	var m *piDialog
+	var m *dialog.PiDialog
 	for settle := 0; settle < 4; settle++ {
 		screen, err := drv.ReadScreen(ctx, addr, 60)
 		if err != nil {
@@ -310,11 +311,11 @@ func (a *app) answerFreeText(w http.ResponseWriter, ctx context.Context, drv dri
 			}
 			continue
 		}
-		m = parsePiDialog(screen)
-		if m == nil && editorPaneEmpty(screen) {
+		m = dialog.Parse(screen)
+		if m == nil && dialog.EditorPaneEmpty(screen) {
 			// An emptied editor parses nil; it is unanswerable, and
 			// typing into it would only paint the buffer.
-			m = &piDialog{Kind: "editor"}
+			m = &dialog.PiDialog{Kind: "editor"}
 		}
 		if m != nil {
 			break
@@ -345,7 +346,7 @@ func (a *app) answerFreeText(w http.ResponseWriter, ctx context.Context, drv dri
 	one := strings.Join(strings.Fields(trimmed), " ")
 	ok := a.answerSend(w, ctx, drv, addr, one, nil)
 	if ok {
-		if screen, err := drv.ReadScreen(ctx, addr, 60); err == nil && !piEchoHit(screen, one) {
+		if screen, err := drv.ReadScreen(ctx, addr, 60); err == nil && !dialog.EchoHit(screen, one) {
 			a.logger.Warn("typed answer echo missing", "session", sessionPath)
 		}
 	}
@@ -363,7 +364,7 @@ func (a *app) answerFreeText(w http.ResponseWriter, ctx context.Context, drv dri
 // rewritten unseen. The dialog is re-read mid-loop and before the
 // paste so a dialog dismissed mid-rewrite cannot leave its clears
 // and paste in pi's main prompt editor.
-func (a *app) editorRewrite(w http.ResponseWriter, ctx context.Context, drv driver.Driver, addr, sessionPath string, m *piDialog, text, was string) (bool, bool) {
+func (a *app) editorRewrite(w http.ResponseWriter, ctx context.Context, drv driver.Driver, addr, sessionPath string, m *dialog.PiDialog, text, was string) (bool, bool) {
 	if m.Scrolled {
 		a.logger.Warn("dialog answer refused", "cause", "scrolled editor", "session", sessionPath)
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "changed"})
@@ -391,9 +392,9 @@ func (a *app) editorRewrite(w http.ResponseWriter, ctx context.Context, drv driv
 		if err != nil {
 			return true
 		}
-		p := parsePiDialog(screen)
+		p := dialog.Parse(screen)
 		if p == nil {
-			return editorPaneEmpty(screen)
+			return dialog.EditorPaneEmpty(screen)
 		}
 		if p.Kind != "editor" {
 			return false
@@ -447,9 +448,9 @@ loop:
 			}
 			continue
 		}
-		p := parsePiDialog(screen)
-		if p == nil && editorPaneEmpty(screen) {
-			p = &piDialog{Kind: "editor"}
+		p := dialog.Parse(screen)
+		if p == nil && dialog.EditorPaneEmpty(screen) {
+			p = &dialog.PiDialog{Kind: "editor"}
 		}
 		if p != nil && p.Kind == "editor" && strings.Join(strings.Fields(p.Body), " ") == want {
 			matched = true
@@ -480,7 +481,7 @@ func (a *app) answerToggle(w http.ResponseWriter, ctx context.Context, drv drive
 // answerOption walks pi's dialog cursor to the option and confirms it,
 // settle-verified: re-read, aim, verify the cursor, then fire.
 func (a *app) answerOption(w http.ResponseWriter, ctx context.Context, drv driver.Driver, addr, want string, submit bool) bool {
-	var m *piDialog
+	var m *dialog.PiDialog
 	target := -1
 	for attempt := 0; attempt < 3; attempt++ {
 		screen, err := drv.ReadScreen(ctx, addr, 60)
@@ -494,7 +495,7 @@ func (a *app) answerOption(w http.ResponseWriter, ctx context.Context, drv drive
 			}
 			continue
 		}
-		m = parsePiDialog(screen)
+		m = dialog.Parse(screen)
 		if m == nil {
 			// A mid-repaint screen parses nothing; settle and re-read
 			// within the same attempt budget instead of refusing.
@@ -544,7 +545,7 @@ func (a *app) answerOption(w http.ResponseWriter, ctx context.Context, drv drive
 	if m != nil && m.Cursor != target {
 		screen, err := drv.ReadScreen(ctx, addr, 60)
 		if err == nil {
-			m = parsePiDialog(screen)
+			m = dialog.Parse(screen)
 		}
 	}
 	if m == nil || m.Cursor != target {
@@ -573,7 +574,7 @@ func (a *app) maybeAutoSubmit(_ http.ResponseWriter, ctx context.Context, drv dr
 		if err != nil {
 			return
 		}
-		m := parsePiDialog(screen)
+		m := dialog.Parse(screen)
 		if m == nil {
 			select {
 			case <-ctx.Done():
@@ -597,26 +598,4 @@ func (a *app) maybeAutoSubmit(_ http.ResponseWriter, ctx context.Context, drv dr
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
-}
-
-// piEchoHit reports whether the pane echoes the typed answer. The
-// comparison ignores all whitespace (NBSP included): pi paints the
-// cursor as an NBSP cell and a phone-width pane wraps long drafts
-// across rows, so a raw Contains misses both.
-func piEchoHit(pane, want string) bool {
-	flat := func(s string) string {
-		s = ansiRe.ReplaceAllString(s, "")
-		s = strings.Join(strings.Fields(s), "")
-		return s
-	}
-	return strings.Contains(flat(pane), flat(want))
-}
-
-// piConfirmOnScreen reports whether pi's select/confirm menu hint is on
-// the visible screen: the re-read discipline before answering. The
-// screen read is the visible surface only, so a buried, answered
-// dialog in scrollback cannot satisfy it.
-func piConfirmOnScreen(text string) bool {
-	plain := ansiRe.ReplaceAllString(text, "")
-	return piMenuHintRe.MatchString(plain)
 }
