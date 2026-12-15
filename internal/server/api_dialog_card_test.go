@@ -48,20 +48,22 @@ func editorEmptyPaint() string {
 // The dialog card's content comes from the pane parse, whatever kind
 // the bridge reported: the rpiv questionnaire arrives as "custom" with
 // an empty title, and only the pane knows what it asks.
-func TestDialogWireCarriesParsedDialog(t *testing.T) {
+func TestDialogSnapshotCarriesParsedDialog(t *testing.T) {
 	f := &fakePaneHerdr{
 		agents: []hc.Agent{
 			{Name: "a", AgentStatus: "blocked", PaneID: "p1", Session: &hc.AgentSessionRef{Value: "/s/a.jsonl"}},
 		},
 		panes: map[string]string{"p1": askUserScreen},
 	}
-	a := &app{logger: testLogger()}
+	a := &app{logger: testLogger(), bridge: map[string]bridgeEntry{}}
 	a.awaiting = newAwaitingDetector(f, time.Hour)
 	a.awaiting.tick(context.Background())
+	a.attachDialogModule(a.logger)
+	plantBridge(t, a, "/s/a.jsonl", BridgeDialog{ID: "d1", Kind: "custom"})
 
-	w := a.dialogWireFor("/s/a.jsonl", BridgeDialog{ID: "d1", Kind: "custom"}, true)
-	if w == nil || w.ID != "d1" || w.Kind != "custom" {
-		t.Fatalf("wire=%+v", w)
+	w, ok := a.dialogMod.Snapshot("/s/a.jsonl", "blocked")
+	if !ok || w.ID != "d1" || w.Kind != "custom" {
+		t.Fatalf("wire=%+v ok=%v", w, ok)
 	}
 	if w.Title != "Color" {
 		t.Errorf("title=%q, want the pane's Color", w.Title)
@@ -73,12 +75,12 @@ func TestDialogWireCarriesParsedDialog(t *testing.T) {
 		t.Fatalf("options=%+v cursor=%d", w.Options, w.Cursor)
 	}
 
-	if a.dialogWireFor("/s/a.jsonl", BridgeDialog{}, false) != nil {
-		t.Fatal("ok=false must carry no dialog")
+	if _, ok := a.dialogMod.Snapshot("/s/none.jsonl", "blocked"); ok {
+		t.Fatal("unknown session must carry no dialog")
 	}
 
 	// The wire type round-trips: status events carry the card fields.
-	b, err := json.Marshal(w)
+	b, err := json.Marshal(&w)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +215,7 @@ func TestDialogAnswerMultiAutoSubmits(t *testing.T) {
 // badge flaps). The pane parse is the durable source: the card must
 // survive a long-idle reopen with a synthesized stable id, and the
 // answer endpoint must accept that id.
-func TestDialogWireSurvivesBridgeExpiry(t *testing.T) {
+func TestDialogSnapshotSurvivesBridgeExpiry(t *testing.T) {
 	f := &fakePaneHerdr{
 		agents: []hc.Agent{
 			{Name: "a", AgentStatus: "blocked", PaneID: "p1", Session: &hc.AgentSessionRef{Value: "/s/a.jsonl"}},
@@ -223,31 +225,31 @@ func TestDialogWireSurvivesBridgeExpiry(t *testing.T) {
 	a := &app{logger: testLogger()}
 	a.awaiting = newAwaitingDetector(f, time.Hour)
 	a.awaiting.tick(context.Background())
+	a.attachDialogModule(a.logger)
 
 	// No bridge entry at all; the badge gate stays satisfied by the parse.
 	for _, badge := range []string{"blocked", ""} {
-		d, ok := a.dialogFor("/s/a.jsonl", badge)
+		w, ok := a.dialogMod.Snapshot("/s/a.jsonl", badge)
 		if !ok {
-			t.Fatalf("badge %q: dialogFor came up empty", badge)
+			t.Fatalf("badge %q: Snapshot came up empty", badge)
 		}
-		if !strings.HasPrefix(d.ID, "pane-") {
-			t.Errorf("badge %q: id=%q, want a pane- synthesized id", badge, d.ID)
+		if !strings.HasPrefix(w.ID, "pane-") {
+			t.Errorf("badge %q: id=%q, want a pane- synthesized id", badge, w.ID)
 		}
-		if d.Title != "Color" || d.Kind != "select" {
-			t.Errorf("badge %q: dialog=%+v", badge, d)
+		if w.Title != "Color" || w.Kind != "select" {
+			t.Errorf("badge %q: dialog=%+v", badge, w)
 		}
 	}
-	if _, ok := a.dialogFor("/s/none.jsonl", "blocked"); ok {
+	if _, ok := a.dialogMod.Snapshot("/s/none.jsonl", "blocked"); ok {
 		t.Error("unknown session must carry no dialog")
 	}
 
-	id := a.paneDialogID("/s/a.jsonl")
-	if id != a.paneDialogID("/s/a.jsonl") {
+	id := dialog.PaneID("/s/a.jsonl", a.awaiting.parsed("/s/a.jsonl"))
+	if id != dialog.PaneID("/s/a.jsonl", a.awaiting.parsed("/s/a.jsonl")) {
 		t.Error("synthesized id must be stable across ticks")
 	}
-	d, _ := a.dialogFor("/s/a.jsonl", "blocked")
-	w := a.dialogWireFor("/s/a.jsonl", d, true)
-	if w == nil || w.ID != id || w.Title != "Color" || len(w.Options) != 3 {
+	w, ok := a.dialogMod.Snapshot("/s/a.jsonl", "blocked")
+	if !ok || w.ID != id || w.Title != "Color" || len(w.Options) != 3 {
 		t.Fatalf("wire=%+v", w)
 	}
 }
@@ -259,14 +261,14 @@ func TestDialogAnswerPaneFallbackID(t *testing.T) {
 	after := " Color\n Which color, Red or Blue?\n  1. Red\n     Pick red.\n❯ 2. Blue\n     Pick blue.\n  3. Type something.\n" +
 		" Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel · Ctrl+] to collapse"
 	a, f, sessPath := cardHCApp(t, BridgeDialog{}, before, before, after, after, after)
-	if a.paneDialogID(sessPath) == "" {
+	if dialog.PaneID(sessPath, a.awaiting.parsed(sessPath)) == "" {
 		t.Fatal("fixture: no synthesized pane id")
 	}
 
 	if rec := postAnswer(t, a, `{"id":"pane-bogus","answer":"Blue"}`); rec.Code != http.StatusConflict {
 		t.Fatalf("wrong id code=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if rec := postAnswer(t, a, `{"id":"`+a.paneDialogID(sessPath)+`","answer":"Blue"}`); rec.Code != http.StatusOK {
+	if rec := postAnswer(t, a, `{"id":"`+dialog.PaneID(sessPath, a.awaiting.parsed(sessPath))+`","answer":"Blue"}`); rec.Code != http.StatusOK {
 		t.Fatalf("pane id code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	counts := keyCounts(f)
@@ -355,7 +357,7 @@ func TestDialogAnswerEscapeDifferentDialogStillCancels(t *testing.T) {
 	other := " Sizes\n Pick a size\n❯ 1. Small\n  2. Large\n  Submit\n" +
 		" Enter to select · ↑/↓ to navigate · Esc to cancel"
 	a, f, sessPath := cardHCApp(t, BridgeDialog{}, before, other, other, other)
-	stale := paneParseID(sessPath, dialog.Parse(before))
+	stale := dialog.PaneID(sessPath, dialog.Parse(before))
 	rec := postAnswer(t, a, `{"id":"`+stale+`","answer":"escape"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("escape code=%d body=%s", rec.Code, rec.Body.String())

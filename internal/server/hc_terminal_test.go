@@ -235,15 +235,15 @@ func hcStreamApp(t *testing.T) (*app, *hcStreamFake) {
 		}
 	})
 	a := &app{
-		logger:      testLogger(),
-		idx:         pi.NewIndex(root),
-		drv:         drv,
-		bridge:      map[string]bridgeEntry{},
-		answered:    dialog.New(time.Now),
-		models:      newModelsCache(t.TempDir()),
-		memory:      newMemoryProbe("", ""),
-		dialogLatch: map[string]*dialogWire{},
+		logger:   testLogger(),
+		idx:      pi.NewIndex(root),
+		drv:      drv,
+		bridge:   map[string]bridgeEntry{},
+		answered: dialog.NewMemos(time.Now),
+		models:   newModelsCache(t.TempDir()),
+		memory:   newMemoryProbe("", ""),
 	}
+	a.attachDialogModule(a.logger)
 	waitForServer(t, func() bool {
 		addr, err := drv.TargetForPath(context.Background(), path)
 		return err == nil && addr == "t1"

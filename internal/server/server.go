@@ -64,10 +64,9 @@ type app struct {
 	rewindMu       sync.Mutex
 	rewindPends    map[string]*rewindPending // session key -> pending rewind awaiting the bridge verdict (ADR-0010)
 	answered       *dialog.Memos             // per-dialog answer claims; dedupes double taps
-	dialogMu       sync.Mutex
-	dialogLatch    map[string]*dialogWire // last good wire parse per session; a flaked tick must not drop the card's body
-	models         *modelsCache           // pi catalog: memory, state file, then pi
-	memory         *memoryProbe           // agent memory server health
+	dialogMod      *dialog.Module            // the pane-dialog pipeline: snapshot compose, answer dispatch
+	models         *modelsCache              // pi catalog: memory, state file, then pi
+	memory         *memoryProbe              // agent memory server health
 	wakeMu         sync.Mutex
 	wakeSubs       map[chan struct{}]struct{} // per-stream wake channels; a dialog changed
 	quotas         *quotas.Service            // provider quotas & limits tracker
@@ -79,7 +78,7 @@ type app struct {
 // or terminals.
 func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.Index, drv driver.Driver, w *pi.Watcher, st *store.Store, pusher *push.Sender) error {
 	home, _ := os.UserHomeDir()
-	a := &app{logger: logger, idx: idx, drv: drv, driverName: cmp.Or(cfg.Driver, "hc"), watcher: w, st: st, pusher: pusher, allowedOrigin: cfg.Origin, accessToken: cfg.AccessToken, uploadDir: cfg.UploadsDir, artifactsDir: cfg.ArtifactsDir, dictateAddr: cfg.Dictate.Addr, home: home, answered: dialog.New(time.Now), models: newModelsCache(filepath.Join(st.Dir(), "models.json")), memory: newMemoryProbe(cfg.MemoryURL, cfg.MemorySecret), dialogLatch: map[string]*dialogWire{}, quotas: quotas.NewService(), systemMetrics: newSystemMetricsSampler()}
+	a := &app{logger: logger, idx: idx, drv: drv, driverName: cmp.Or(cfg.Driver, "hc"), watcher: w, st: st, pusher: pusher, allowedOrigin: cfg.Origin, accessToken: cfg.AccessToken, uploadDir: cfg.UploadsDir, artifactsDir: cfg.ArtifactsDir, dictateAddr: cfg.Dictate.Addr, home: home, answered: dialog.NewMemos(time.Now), models: newModelsCache(filepath.Join(st.Dir(), "models.json")), memory: newMemoryProbe(cfg.MemoryURL, cfg.MemorySecret), quotas: quotas.NewService(), systemMetrics: newSystemMetricsSampler()}
 	if cfg.Dictate.Addr != "" && cfg.Dictate.Enhance {
 		enh, err := newDictateEnhancer(cfg.Dictate.EnhanceModel, cfg.Dictate.EnhancePrompt, os.Getenv("GEMINI_API_KEY"))
 		if err != nil {
@@ -96,6 +95,9 @@ func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.I
 		a.awaiting.onChange = a.wakeDialog
 		go a.awaiting.run(ctx)
 	}
+	// The module reads through the adapters even without a detector:
+	// the ports are nil-guarded, a driver-less server just never answers.
+	a.attachDialogModule(logger)
 	if pusher != nil {
 		a.vapidPublic = pusher.Public
 	}

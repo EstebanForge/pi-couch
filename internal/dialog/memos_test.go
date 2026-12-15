@@ -6,7 +6,7 @@ import (
 )
 
 func TestMemosFirstWriterWins(t *testing.T) {
-	m := New(time.Now)
+	m := NewMemos(time.Now)
 	if !m.Claim("d1") {
 		t.Fatal("first claim must win")
 	}
@@ -23,7 +23,7 @@ func TestMemosFirstWriterWins(t *testing.T) {
 }
 
 func TestMemosRollOver(t *testing.T) {
-	m := New(time.Now)
+	m := NewMemos(time.Now)
 	m.cap = 3
 	for _, id := range []string{"a", "b", "c"} {
 		if !m.Claim(id) {
@@ -55,7 +55,7 @@ func TestMemosRollOver(t *testing.T) {
 // only guards the in-flight double-tap race.
 func TestMemosClaimExpiresAfterTTL(t *testing.T) {
 	now := time.Unix(0, 0)
-	m := New(time.Now)
+	m := NewMemos(time.Now)
 	m.now = func() time.Time { return now }
 	if !m.Claim("d1") {
 		t.Fatal("first claim must win")
@@ -79,7 +79,7 @@ func TestMemosClaimExpiresAfterTTL(t *testing.T) {
 // Release must reach the prev generation: a claim that rotated can
 // never otherwise be released, a second stuck-forever path.
 func TestMemosReleaseReachesPrev(t *testing.T) {
-	m := New(time.Now)
+	m := NewMemos(time.Now)
 	m.cap = 1
 	if !m.Claim("a") || !m.Claim("b") {
 		t.Fatal("setup claims must win")

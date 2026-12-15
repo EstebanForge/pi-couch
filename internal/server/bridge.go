@@ -2,12 +2,8 @@ package server
 
 import (
 	"encoding/json"
-	"hash/fnv"
 	"net/http"
-	"strconv"
 	"time"
-
-	"github.com/EstebanForge/pi-couch/internal/dialog"
 )
 
 // The pi-couch bridge extension (extensions/pi-couch-bridge.ts) posts
@@ -43,68 +39,6 @@ type AskQuestion struct {
 type AskOption struct {
 	Label       string `json:"label"`
 	Description string `json:"description,omitempty"`
-}
-
-// dialogFor prefers the bridge entry while herdr reports blocked, and
-// falls back to the pane parse, which survives both the entry's TTL
-// and badge flaps. Non-ask entries stay badge-gated: both map the
-// same ui_prompt events, so a dialog without the badge is a stale
-// entry whose end event was lost - a crashed pi, not a waiting one.
-// An ask is exempt: pi never flips its 7501 status to blocked while a
-// questionnaire waits (hc findings), so the badge gate would hide the
-// ask card for the questionnaire's whole open window; rpiv's close
-// POST and the entry TTL bound a stale ask instead.
-func (a *app) dialogFor(sessionPath, badge string) (BridgeDialog, bool) {
-	d, hasEntry := a.bridgeDialog(sessionPath)
-	if hasEntry && (d.Kind == "ask" || badge == "blocked") {
-		return d, true
-	}
-	// The bridge entry is ephemeral (TTL, and herdr's blocked badge
-	// flaps mid-turn). The pane parse is the durable source: a dialog
-	// on screen now is answerable now, registry or no registry.
-	return a.paneDialog(sessionPath)
-}
-
-// paneDialogID derives a stable synthetic id from the parsed screen so
-// answers can target a dialog the bridge never registered (or whose
-// entry expired). Title and option labels only: the cursor moving
-// must not mint a new identity mid-answer.
-func (a *app) paneDialogID(sessionPath string) string {
-	p := a.awaiting.parsed(sessionPath)
-	if p == nil {
-		return ""
-	}
-	return paneParseID(sessionPath, p)
-}
-
-// paneParseID is the pane-dialog identity used by the answer path's
-// re-read: the same hash over a fresh parse must match the id the
-// request targeted, or the pane shows a different dialog now.
-func paneParseID(sessionPath string, p *dialog.PiDialog) string {
-	h := fnv.New64a()
-	h.Write([]byte(sessionPath))
-	h.Write([]byte{0x1f})
-	h.Write([]byte(p.Title))
-	for _, o := range p.Options {
-		h.Write([]byte{0x1f})
-		h.Write([]byte(o.Label))
-	}
-	return "pane-" + strconv.FormatUint(h.Sum64(), 36)
-}
-
-func (a *app) paneDialog(sessionPath string) (BridgeDialog, bool) {
-	p := a.awaiting.parsed(sessionPath)
-	if p == nil {
-		return BridgeDialog{}, false
-	}
-	kind := "select"
-	if p.Kind == "editor" {
-		kind = "editor"
-	}
-	if p.Kind == "input" {
-		kind = "input"
-	}
-	return BridgeDialog{ID: a.paneDialogID(sessionPath), Kind: kind, Title: p.Title}, true
 }
 
 type bridgeEntry struct {

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 )
 
 const testAskID = "tc-1234"
@@ -396,7 +398,7 @@ func TestBridgeAskPhoneIDGate(t *testing.T) {
 // pi never flips its 7501 status to blocked while a questionnaire
 // waits (hc findings), so the ask entry must surface on its own
 // lifetime - the close POST and the entry TTL bound it, not the badge.
-func TestDialogForSurfacesAskWithoutBlockedBadge(t *testing.T) {
+func TestDialogSnapshotSurfacesAskWithoutBlockedBadge(t *testing.T) {
 	pane := "Deploy?\n[ ] GitHub Release\n[ ] Manual install"
 	a, sessPath := hcDialogApp(t)
 	drv, _ := startHCFake(t, sessPath, pane)
@@ -404,9 +406,9 @@ func TestDialogForSurfacesAskWithoutBlockedBadge(t *testing.T) {
 	a.awaiting.tick(t.Context())
 
 	askOpen(t, a, strings.Replace(testAskOpenBody(), "/s/a.jsonl", sessPath, 1))
-	d, ok := a.dialogFor(sessPath, "working")
-	if !ok || d.Kind != "ask" || d.ID != testAskID {
-		t.Fatalf("dialogFor = %+v ok=%v", d, ok)
+	v, ok := a.dialogMod.Snapshot(sessPath, "working")
+	if !ok || v.Kind != "ask" || v.ID != testAskID {
+		t.Fatalf("Snapshot = %+v ok=%v", v, ok)
 	}
 }
 
@@ -420,39 +422,38 @@ func TestDialogWireAskSkipsPaneParse(t *testing.T) {
 	a.awaiting.tick(t.Context())
 
 	askOpen(t, a, strings.Replace(testAskOpenBody(), "/s/a.jsonl", sessPath, 1))
-	d, ok := a.dialogFor(sessPath, "blocked")
-	if !ok || d.Kind != "ask" {
-		t.Fatalf("dialogFor = %+v ok=%v", d, ok)
+	v, ok := a.dialogMod.Snapshot(sessPath, "blocked")
+	if !ok || v.Kind != "ask" {
+		t.Fatalf("Snapshot = %+v ok=%v", v, ok)
 	}
-	w := a.dialogWireFor(sessPath, d, true)
-	if w == nil || w.Kind != "ask" || len(w.Questions) != 2 {
-		t.Fatalf("wire = %+v", w)
+	if len(v.Questions) != 2 {
+		t.Fatalf("questions = %d", len(v.Questions))
 	}
-	if w.Title != "Deploy" {
-		t.Errorf("title = %q, want the first question header", w.Title)
+	if v.Title != "Deploy" {
+		t.Errorf("title = %q, want the first question header", v.Title)
 	}
-	if len(w.Options) != 0 || w.Body != "" {
-		t.Errorf("pane parse leaked into the ask wire: %+v", w)
+	if len(v.Options) != 0 || v.Body != "" {
+		t.Errorf("pane parse leaked into the ask wire: %+v", v)
 	}
 }
 
 func TestDialogEqualQuestions(t *testing.T) {
-	ask := func() *dialogWire {
-		return &dialogWire{ID: testAskID, Kind: "ask", Title: "Deploy", Questions: []AskQuestion{
-			{Question: "q", Header: "H", Options: []AskOption{{Label: "a"}, {Label: "b"}}},
+	ask := func() *dialog.View {
+		return &dialog.View{ID: testAskID, Kind: "ask", Title: "Deploy", Questions: []dialog.AskQuestion{
+			{Question: "q", Header: "H", Options: []dialog.AskOption{{Label: "a"}, {Label: "b"}}},
 		}}
 	}
-	if !dialogEqual(ask(), ask()) {
+	if !ask().Equal(ask()) {
 		t.Error("identical asks must compare equal")
 	}
 	mutated := ask()
 	mutated.Questions[0].Options = mutated.Questions[0].Options[:1]
-	if dialogEqual(ask(), mutated) {
+	if ask().Equal(mutated) {
 		t.Error("dropping an option must count as a change")
 	}
 	plain := ask()
 	plain.Questions = nil
-	if dialogEqual(ask(), plain) {
+	if ask().Equal(plain) {
 		t.Error("losing the questions must count as a change")
 	}
 }

@@ -399,15 +399,15 @@ func hcDialogApp(t *testing.T) (*app, string) {
 	path := filepath.Join(sub, "s1.jsonl")
 	writeLines(t, path, sessHeader, userLine("a", "", "first"))
 	a := &app{
-		logger:      slog.New(slog.NewTextHandler(testDiscard{}, nil)),
-		idx:         pi.NewIndex(root),
-		home:        testHome(),
-		answered:    dialog.New(time.Now),
-		models:      newModelsCache(filepath.Join(t.TempDir(), "models.json")),
-		memory:      newMemoryProbe("", ""),
-		bridge:      map[string]bridgeEntry{},
-		dialogLatch: map[string]*dialogWire{},
+		logger:   slog.New(slog.NewTextHandler(testDiscard{}, nil)),
+		idx:      pi.NewIndex(root),
+		home:     testHome(),
+		answered: dialog.NewMemos(time.Now),
+		models:   newModelsCache(filepath.Join(t.TempDir(), "models.json")),
+		memory:   newMemoryProbe("", ""),
+		bridge:   map[string]bridgeEntry{},
 	}
+	a.attachDialogModule(a.logger)
 	return a, path
 }
 
@@ -798,7 +798,7 @@ func TestHCAwaitingDetectorReadsTheScreen(t *testing.T) {
 	if a.awaiting.parsed(sessPath) == nil {
 		t.Fatal("confirm paint did not parse into a dialog")
 	}
-	if a.paneDialogID(sessPath) == "" {
+	if dialog.PaneID(sessPath, a.awaiting.parsed(sessPath)) == "" {
 		t.Fatal("pane dialog id missing under hc")
 	}
 }

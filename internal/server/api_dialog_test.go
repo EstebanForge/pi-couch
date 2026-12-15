@@ -60,7 +60,7 @@ func TestBridgeDialogCarriesID(t *testing.T) {
 // The pill only shows while herdr reports blocked: the bridge dial and
 // herdr's blocked mapping come from the same ui_prompt events, so a
 // dialog without the badge is a stale entry whose end event was lost.
-func TestDialogForGatesOnBlocked(t *testing.T) {
+func TestDialogSnapshotGatesOnBlocked(t *testing.T) {
 	a := &app{logger: testLogger()}
 	a.bridgeMu.Lock()
 	a.bridge = map[string]bridgeEntry{}
@@ -69,15 +69,16 @@ func TestDialogForGatesOnBlocked(t *testing.T) {
 		expires: time.Now().Add(time.Minute),
 	}
 	a.bridgeMu.Unlock()
+	a.attachDialogModule(a.logger)
 
-	if _, ok := a.dialogFor("/s/a.jsonl", "working"); ok {
+	if _, ok := a.dialogMod.Snapshot("/s/a.jsonl", "working"); ok {
 		t.Error("dialog must be gated off while the badge is not blocked")
 	}
-	d, ok := a.dialogFor("/s/a.jsonl", "blocked")
-	if !ok || d.ID != "x" {
-		t.Errorf("dialogFor blocked = %+v ok=%v", d, ok)
+	v, ok := a.dialogMod.Snapshot("/s/a.jsonl", "blocked")
+	if !ok || v.ID != "x" {
+		t.Errorf("Snapshot blocked = %+v ok=%v", v, ok)
 	}
-	if _, ok := a.dialogFor("/s/none.jsonl", "blocked"); ok {
+	if _, ok := a.dialogMod.Snapshot("/s/none.jsonl", "blocked"); ok {
 		t.Error("no entry must stay false")
 	}
 }

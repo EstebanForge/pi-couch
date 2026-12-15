@@ -28,7 +28,7 @@ type Memos struct {
 	now  func() time.Time
 }
 
-func New(now func() time.Time) *Memos {
+func NewMemos(now func() time.Time) *Memos {
 	return &Memos{cur: map[string]time.Time{}, prev: map[string]time.Time{}, cap: 512, now: now}
 }
 

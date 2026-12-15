@@ -66,20 +66,21 @@ func (a *app) apiDialogAnswer(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
 		return
 	}
-	dialog, has := a.bridgeDialog(meta.Path)
-	if !has || dialog.ID == "" || dialog.ID != req.ID {
+	entry, has := a.bridgeDialog(meta.Path)
+	if !has || entry.ID == "" || entry.ID != req.ID {
 		// The bridge entry is the usual id source, but a dialog the
 		// pane still shows is answerable through the synthesized pane
 		// id even after the entry expired; the dispatch re-reads and
 		// re-parses the pane before any key goes out.
-		if req.ID == "" || req.ID != a.paneDialogID(meta.Path) {
+		paneID := dialog.PaneID(meta.Path, a.awaiting.parsed(meta.Path))
+		if req.ID == "" || req.ID != paneID {
 			// Esc dismisses whatever is open, so a stale id must not
 			// strand a cancel; dispatch still refuses when no dialog
 			// is on screen, protecting pi's idle editor.
 			if !(req.Answer == "escape" && a.awaiting.parsed(meta.Path) != nil) {
 				a.logger.Warn("dialog answer refused", "cause", "id gate",
-					"session", meta.Path, "req_id", req.ID, "bridge_id", dialog.ID, "has_bridge", has,
-					"pane_id_computed", a.paneDialogID(meta.Path), "pane_parsed", a.awaiting.parsed(meta.Path) != nil)
+					"session", meta.Path, "req_id", req.ID, "bridge_id", entry.ID, "has_bridge", has,
+					"pane_id_computed", paneID, "pane_parsed", a.awaiting.parsed(meta.Path) != nil)
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "changed"})
 				return
 			}
@@ -89,8 +90,8 @@ func (a *app) apiDialogAnswer(w http.ResponseWriter, r *http.Request) {
 	// entry anchors on its title (the pane parse cannot mint bridge
 	// uuids); a synthesized pane id anchors on itself.
 	expectID, expectTitle := req.ID, ""
-	if has && dialog.ID != "" && dialog.ID == req.ID {
-		expectTitle = dialog.Title
+	if has && entry.ID != "" && entry.ID == req.ID {
+		expectTitle = entry.Title
 	}
 	if !a.answered.Claim(req.ID) {
 		a.logger.Warn("dialog answer refused", "cause", "memo claimed", "session", meta.Path, "req_id", req.ID)
@@ -141,7 +142,7 @@ func (a *app) answerDispatch(w http.ResponseWriter, r *http.Request, answer, tex
 			return p.Title == expectTitle
 		}
 		if strings.HasPrefix(expectID, "pane-") {
-			return paneParseID(path, p) == expectID
+			return dialog.PaneID(path, p) == expectID
 		}
 		// A bridge uuid has no pane-hash counterpart. Its registry
 		// match above plus a live dialog here is the identity gate.

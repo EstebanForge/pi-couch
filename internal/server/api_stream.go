@@ -41,7 +41,7 @@ type transcriptReset struct {
 	Awaiting bool `json:"awaiting,omitempty"`
 	// Dialog is the bridge extension's open pi dialog, if any, with
 	// the screen menu merged in for select kinds.
-	Dialog *dialogWire `json:"dialog,omitempty"`
+	Dialog *dialog.View `json:"dialog,omitempty"`
 	// Todos is the extension todo checklist, latest state. Nil when the
 	// session never ran the todo extension.
 	Todos []pi.Todo `json:"todos,omitempty"`
@@ -86,7 +86,7 @@ type transcriptStatus struct {
 	// attached). Never omitempty: an absent key would read as
 	// keep-on-the-client, and only an explicit null may clear a card
 	// once pi's end event lands.
-	Dialog *dialogWire `json:"dialog"`
+	Dialog *dialog.View `json:"dialog"`
 	// Todos re-sent whenever the checklist changes. Never omitempty:
 	// a checklist clear must reach the client as an empty array, not
 	// as an absent key that reads as keep-what-you-have.
@@ -97,165 +97,6 @@ type transcriptStatus struct {
 	// Memory is the agent memory server's health class; rides frames
 	// whenever it changes.
 	Memory string `json:"memory,omitempty"`
-}
-
-// dialogWire is the open pi dialog as the phone sees it: the bridge
-// entry's identity, plus the option rows parsed off the pane when the
-// dialog is a select. The cursor rides along so the card can highlight
-// where pi's selection sits.
-type dialogOptionWire struct {
-	Label       string `json:"label"`
-	Description string `json:"description,omitempty"`
-	Checkbox    bool   `json:"checkbox,omitempty"`
-	Checked     bool   `json:"checked,omitempty"`
-	Next        bool   `json:"next,omitempty"`
-}
-
-type dialogWire struct {
-	ID        string             `json:"id,omitempty"`
-	Kind      string             `json:"kind"`
-	Title     string             `json:"title"`
-	Body      string             `json:"body,omitempty"`
-	Options   []dialogOptionWire `json:"options,omitempty"`
-	Cursor    int                `json:"cursor"`
-	InputMode bool               `json:"input_mode,omitempty"`
-	// Questions carries an rpiv ask_user_question relay (ADR-0009);
-	// the phone card renders them instead of the pane-parsed rows.
-	Questions []AskQuestion `json:"questions,omitempty"`
-	// Scrolled marks an editor whose buffer outgrew pi's viewport: the
-	// body is the painted tail only, so the card must not prefill from
-	// it - the hidden head would be silently lost on a rewrite.
-	Scrolled bool `json:"scrolled,omitempty"`
-}
-
-// dialogWireFor composes the bridge entry with the pane parse. The
-// parser reads every pi hint family, so the card gets its question,
-// body and rows whatever kind the bridge reported (the rpiv
-// questionnaire reports "custom" with no title; only the pane knows
-// what it asks). The model picker never parses - answering it would
-// save a default.
-func (a *app) dialogWireFor(path string, d BridgeDialog, ok bool) *dialogWire {
-	if !ok {
-		a.forgetDialogParse(path)
-		return nil
-	}
-	w := &dialogWire{ID: d.ID, Kind: d.Kind, Title: d.Title}
-	// An ask is answered from its questions, not the pane: the rpiv
-	// overlay parses into garbage rows, so its parse is skipped and
-	// never latched.
-	if d.Kind == "ask" {
-		w.Questions = d.Questions
-		if len(d.Questions) > 0 && w.Title == "" {
-			w.Title = d.Questions[0].Header
-		}
-		return w
-	}
-	if p := a.awaiting.parsed(path); p != nil {
-		if w.Title == "" {
-			w.Title = p.Title
-		}
-		w.Body = p.Body
-		w.Cursor = p.Cursor
-		w.InputMode = p.InputMode
-		w.Scrolled = p.Scrolled
-		if p.Scrolled && p.Kind == "editor" {
-			// The pane only paints a window of the buffer, but the tool
-			// call behind the dialog carries the whole draft - prefill
-			// from it; walking the pane's cursor risks pi's history.
-			if m, ok := a.idx.ByPath(path); ok {
-				if draft := a.idx.ToolCallDraft(m.Key); draft != "" {
-					w.Body = draft
-					w.Scrolled = false
-				} else {
-					// No draft in reach: show the painted tail without
-					// pi's divider and scroll chrome around it.
-					w.Body = dialog.StripEditorChrome(w.Body)
-				}
-			}
-		}
-		for _, o := range p.Options {
-			w.Options = append(w.Options, dialogOptionWire{Label: o.Label, Description: o.Description, Checkbox: o.Checkbox, Checked: o.Checked, Next: o.Next})
-		}
-		if w.Kind == "editor" && w.Title == "" {
-			w.Title = "Commit message"
-		}
-		a.rememberDialogParse(path, w)
-		return w
-	}
-	// A single tick's pane read can flake (mid-repaint, a wrapping
-	// rule); dropping the body then closes the phone card mid-answer,
-	// so the last good composition for THIS dialog id is served
-	// until the parse recovers.
-	if l := a.latchedDialogParse(path); l != nil && l.ID == d.ID {
-		return l
-	}
-	if w.Kind == "editor" && w.Title == "" {
-		w.Title = "Commit message"
-	}
-	return w
-}
-
-func (a *app) rememberDialogParse(path string, w *dialogWire) {
-	if a.dialogLatch == nil {
-		return
-	}
-	a.dialogMu.Lock()
-	a.dialogLatch[path] = w
-	a.dialogMu.Unlock()
-}
-
-func (a *app) latchedDialogParse(path string) *dialogWire {
-	a.dialogMu.Lock()
-	defer a.dialogMu.Unlock()
-	return a.dialogLatch[path]
-}
-
-func (a *app) forgetDialogParse(path string) {
-	if a.dialogLatch == nil {
-		return
-	}
-	a.dialogMu.Lock()
-	delete(a.dialogLatch, path)
-	a.dialogMu.Unlock()
-}
-
-// dialogEqual compares wire dialogs so the status event fires when the
-// body, options or cursor move, not only when the bridge entry
-// changes.
-func dialogEqual(a, b *dialogWire) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	if a.ID != b.ID || a.Kind != b.Kind || a.Title != b.Title ||
-		a.Body != b.Body || a.Cursor != b.Cursor || a.InputMode != b.InputMode || a.Scrolled != b.Scrolled || len(a.Options) != len(b.Options) ||
-		len(a.Questions) != len(b.Questions) {
-		return false
-	}
-	for i := range a.Options {
-		if a.Options[i] != b.Options[i] {
-			return false
-		}
-	}
-	for i := range a.Questions {
-		if !askQuestionEqual(a.Questions[i], b.Questions[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-// askQuestionEqual compares by field: AskQuestion carries a slice, so
-// it is not comparable with ==.
-func askQuestionEqual(a, b AskQuestion) bool {
-	if a.Question != b.Question || a.Header != b.Header || a.MultiSelect != b.MultiSelect || len(a.Options) != len(b.Options) {
-		return false
-	}
-	for i := range a.Options {
-		if a.Options[i] != b.Options[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // startSSE writes the event-stream headers and flushes them. The caller
@@ -311,7 +152,7 @@ func (a *app) apiStreamTranscript(w http.ResponseWriter, r *http.Request) {
 	var lastTodos []pi.Todo
 	var lastQueue []string
 	var lastCtx int64
-	var lastDialog *dialogWire
+	var lastDialog *dialog.View
 	var lastSend time.Time
 	placeholder := false
 	for {
@@ -345,8 +186,10 @@ func (a *app) apiStreamTranscript(w http.ResponseWriter, r *http.Request) {
 		st := badges[meta.Path]
 		awaiting := a.awaiting.isAwaiting(meta.Path)
 		queue := a.awaiting.queued(meta.Path)
-		dialog, hasDialog := a.dialogFor(meta.Path, st)
-		dw := a.dialogWireFor(meta.Path, dialog, hasDialog)
+		var dw *dialog.View
+		if v, ok := a.dialogMod.Snapshot(meta.Path, st); ok {
+			dw = &v
+		}
 		forceReset := placeholder
 		placeholder = false
 		sent := false
@@ -372,7 +215,7 @@ func (a *app) apiStreamTranscript(w http.ResponseWriter, r *http.Request) {
 			lastQueue = queue
 			sent = true
 		}
-		if st != status || meta.Model != model || meta.Thinking != thinking || awaiting != lastAwaiting || !slices.Equal(meta.Todos, lastTodos) || meta.CtxTokens != lastCtx || !dialogEqual(dw, lastDialog) || !slices.Equal(queue, lastQueue) {
+		if st != status || meta.Model != model || meta.Thinking != thinking || awaiting != lastAwaiting || !slices.Equal(meta.Todos, lastTodos) || meta.CtxTokens != lastCtx || !dw.Equal(lastDialog) || !slices.Equal(queue, lastQueue) {
 			status, model, thinking, lastAwaiting, lastTodos, lastCtx = st, meta.Model, meta.Thinking, awaiting, meta.Todos, meta.CtxTokens
 			lastDialog = dw
 			lastQueue = queue

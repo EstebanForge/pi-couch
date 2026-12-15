@@ -95,15 +95,15 @@ func resumeApp(t *testing.T, cwd string) (*app, string) {
 	header := fmt.Sprintf(`{"type":"session","version":3,"id":"11111111-2222-3333-4444-555555555555","timestamp":"2026-10-10T12:00:00.000Z","cwd":%q}`, cwd)
 	writeLines(t, path, header, userLine("a", "", "first"))
 	a := &app{
-		logger:      slog.New(slog.NewTextHandler(testDiscard{}, nil)),
-		idx:         pi.NewIndex(root),
-		home:        testHome(),
-		answered:    dialog.New(time.Now),
-		models:      newModelsCache(filepath.Join(t.TempDir(), "models.json")),
-		memory:      newMemoryProbe("", ""),
-		bridge:      map[string]bridgeEntry{},
-		dialogLatch: map[string]*dialogWire{},
+		logger:   slog.New(slog.NewTextHandler(testDiscard{}, nil)),
+		idx:      pi.NewIndex(root),
+		home:     testHome(),
+		answered: dialog.NewMemos(time.Now),
+		models:   newModelsCache(filepath.Join(t.TempDir(), "models.json")),
+		memory:   newMemoryProbe("", ""),
+		bridge:   map[string]bridgeEntry{},
 	}
+	a.attachDialogModule(a.logger)
 	return a, path
 }
 

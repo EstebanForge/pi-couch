@@ -32,16 +32,16 @@ func streamHCApp(t *testing.T) (*app, *hcFakeCore, string, http.Handler) {
 		t.Fatal(err)
 	}
 	a := &app{
-		logger:      slog.New(slog.NewTextHandler(testDiscard{}, nil)),
-		idx:         pi.NewIndex(root),
-		home:        testHome(),
-		watcher:     w,
-		answered:    dialog.New(time.Now),
-		models:      newModelsCache(filepath.Join(t.TempDir(), "models.json")),
-		memory:      newMemoryProbe("", ""),
-		dialogLatch: map[string]*dialogWire{},
-		bridge:      map[string]bridgeEntry{},
+		logger:   slog.New(slog.NewTextHandler(testDiscard{}, nil)),
+		idx:      pi.NewIndex(root),
+		home:     testHome(),
+		watcher:  w,
+		answered: dialog.NewMemos(time.Now),
+		models:   newModelsCache(filepath.Join(t.TempDir(), "models.json")),
+		memory:   newMemoryProbe("", ""),
+		bridge:   map[string]bridgeEntry{},
 	}
+	a.attachDialogModule(a.logger)
 	drv, f := startHCFake(t, path, "plain transcript lines\nnothing dialog shaped here\n")
 	wireHC(a, drv)
 	a.awaiting.poll = time.Second

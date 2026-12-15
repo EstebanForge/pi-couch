@@ -99,15 +99,15 @@ func streamTestApp(t *testing.T) (*app, string, http.Handler) {
 	}
 	_ = w
 	a := &app{
-		logger:      slog.New(slog.NewTextHandler(testDiscard{}, nil)),
-		idx:         pi.NewIndex(root),
-		home:        testHome(),
-		watcher:     w,
-		answered:    dialog.New(time.Now),
-		models:      newModelsCache(filepath.Join(t.TempDir(), "models.json")),
-		memory:      newMemoryProbe("", ""),
-		dialogLatch: map[string]*dialogWire{},
+		logger:   slog.New(slog.NewTextHandler(testDiscard{}, nil)),
+		idx:      pi.NewIndex(root),
+		home:     testHome(),
+		watcher:  w,
+		answered: dialog.NewMemos(time.Now),
+		models:   newModelsCache(filepath.Join(t.TempDir(), "models.json")),
+		memory:   newMemoryProbe("", ""),
 	}
+	a.attachDialogModule(a.logger)
 	return a, sub, a.guard(a.routes())
 }
 

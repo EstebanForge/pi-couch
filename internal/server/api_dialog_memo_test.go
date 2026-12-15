@@ -97,7 +97,7 @@ func TestDialogAnswerMemoReleasesOnSendFailure(t *testing.T) {
 func TestDialogAnswerMemoAllowsRePresentedDialog(t *testing.T) {
 	a, sessPath := hcDialogApp(t)
 	clock := func() time.Time { return time.Now() }
-	a.answered = dialog.New(func() time.Time { return clock() })
+	a.answered = dialog.NewMemos(func() time.Time { return clock() })
 	confirm := confirmPaint("Allow?")
 	drv, f := startHCFake(t, sessPath, confirm, confirm, confirm, confirm, confirm)
 	wireHC(a, drv)
