@@ -23,8 +23,8 @@ android {
         applicationId = "com.estebanforge.picouch"
         minSdk = 32
         targetSdk = 35
-        versionCode = 21
-        versionName = "20261205"
+        versionCode = 22
+        versionName = "20261214.5"
     }
 
     signingConfigs {
