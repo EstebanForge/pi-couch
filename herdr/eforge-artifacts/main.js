@@ -2,9 +2,9 @@
 // inbox; the artifact itself is rendered and pinned in the browser review page (Review live).
 // A panel mod: the layout stacks it beside Files and Changes, the tab row toggles it (and keeps
 // the per-space panel choice); props: { id } opens one artifact, { demo: true } shows made-up data.
-import { View, div } from "gpui-kit";
-import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
-import { props, theme, agents, checking, window as win } from "herdr";
+import { View, div, image } from "gpui-kit";
+import { v_flex, h_flex, TextareaState, Textarea, TextView } from "gpui-base";
+import { props, theme, agents, panes, checking, window as win } from "herdr";
 import * as A from "./artifacts.js";
 import * as Demo from "./demo.js";
 
@@ -17,6 +17,7 @@ export default class Artifacts extends View {
     this.list = null; this.loadError = null; this.missing = false;
     this.filter = this.demo ? "all" : "ready"; this.picked = [];
     this.cur = null; this.notice = null; this.busy = null;
+    this.fsGroups = null; this.fsView = null; this.fsBody = null; this.fsError = null; this.fsImgSize = null;
     this.looking = new A.Looking();
     this.drafts = new A.Drafts();
     this.replyTo = null;
@@ -34,9 +35,11 @@ export default class Artifacts extends View {
     cx.timer.every(30000, (cx) => this.reload(cx));
   }
 
-  /** Reads the list, and the open artifact again so new versions and replies show. */
+  /** Reads the list, and the open artifact again so new versions and replies show. Also the
+   *  workdir folders: the timer is the only refresh (the store is on another machine). */
   reload(cx, open) {
     if (open) this.looking.at(open);
+    this.reloadFolders(cx);
     cx.spawn(async (cx) => {
       const id = this.looking.id;
       try {
@@ -56,6 +59,119 @@ export default class Artifacts extends View {
       }
       cx.notify();
     });
+  }
+
+  /** Lists every running agent's workdir _artifacts folder, deduped by cwd. One folder failing
+   *  (no folder, unreachable machine) must not sink the others: it is just absent. */
+  reloadFolders(cx) {
+    if (this.demo) return;
+    const folders = new Map();
+    const live = panes();
+    for (const a of agents()) {
+      const p = live.find((x) => x.pane === a.pane);
+      if (!p?.cwd || folders.has(p.cwd)) continue;
+      folders.set(p.cwd, a.title || a.n || a.app || p.cwd);
+    }
+    cx.spawn(async (cx) => {
+      const groups = await Promise.all([...folders].map(async ([cwd, title]) => {
+        try {
+          const shown = await A.cli(A.commands.fs(cwd));
+          if (shown.missing) return null;
+          return { cwd, title, url: shown.url, rows: A.fsRows(shown) };
+        } catch { return null; }
+      }));
+      this.fsGroups = groups.filter(Boolean);
+      cx.notify();
+    });
+  }
+
+  /** Opens a workdir file: html leaves for the browser (the panel has no web renderer; rendering
+   *  it here would need file-editor's snapshot helper), everything else shows in the panel. */
+  openFs(group, row, cx) {
+    // Only formats GPUI's image element decodes stay in the panel; the rest leave for the browser.
+    const panelImage = row.kind === "images" && /\.(png|jpe?g)$/i.test(row.path);
+    if (row.kind === "html" || !panelImage) {
+      this.act(cx, "Opening in your browser", async () => { await A.openFsPage(group, row.path); });
+      return;
+    }
+    this.fsView = { group, path: row.path, kind: row.kind, when: row.when };
+    this.fsBody = null; this.fsError = null; this.fsImgSize = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        if (row.kind === "images") {
+          this.fsBody = { image: await A.stageImage(group, row.path) };
+          this.fsImgSize = await A.imgSize(this.fsBody.image);
+        }
+        else this.fsBody = { text: await A.fsText(group, row.path) };
+      } catch (e) {
+        // The person may have gone back while this read; only show what is still on screen.
+        if (this.fsView?.path === row.path) this.fsError = e.message ?? String(e);
+      }
+      cx.notify();
+    });
+  }
+
+  closeFs(cx) { this.fsView = null; this.fsBody = null; this.fsError = null; cx.notify(); }
+
+  /** The workdir section under the store rows: what skills left in each agent's _artifacts. */
+  fsSection(t) {
+    if (this.demo) return null;
+    const groups = this.fsGroups ?? [];
+    const files = groups.reduce((n, g) => n + g.rows.length, 0);
+    const row = (g, r) => h_flex().id(`fs-${g.url}-${r.path}`).flex_none().h(44).pl(10).pr(14).gap(12).items_center().rounded(8).border_1()
+      .border_color(t.border).bg(t.surface).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => this.openFs(g, r, cx))
+      .child(div().flex_none().px(6).h(17).flex().items_center().rounded(4).bg(t.chrome).text_size(10.5).text_color(t.muted).child(r.kind))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(h_flex().gap(8).items_center()
+          .child(div().min_w(0).truncate().text_size(13).child(r.path))
+          .child(div().flex_none().text_size(11).text_color(t.dim).child(r.when)))
+        .child(div().truncate().text_size(11).text_color(t.muted).child(g.title)))
+      .child(div().flex_none().text_size(15).text_color(t.dim).child("›"));
+    const head = h_flex().gap(8).items_center()
+      .child(div().text_size(12).font_semibold().text_color(t.muted).child("On disk"))
+      .child(div().text_size(11).text_color(t.dim)
+        .child(this.fsGroups === null ? "Looking…" : `${files} files in ${groups.length} ${groups.length === 1 ? "workdir" : "workdirs"} — what skills left in ${A.FS_DIR}/`));
+    return v_flex().gap(8).mt(10)
+      .child(head)
+      .when(!groups.length, (el) => el.child(div().text_size(11.5).text_color(t.dim)
+        .child("Nothing yet. An agent can leave files in its workdir's _artifacts folder.")))
+      .children(groups.flatMap((g) => g.rows.map((r) => row(g, r))));
+  }
+
+  /** The workdir file in the panel: markdown rendered, other text as it is, images fitted. */
+  fsArtifact(t) {
+    const v = this.fsView;
+    const narrow = this.size.width < 500;
+    let body;
+    if (this.fsError) body = this.message(t, "Could not show this file", [this.fsError]);
+    else if (!this.fsBody) body = div().text_size(12).text_color(t.muted).child("Loading…");
+    else if (this.fsBody.image) {
+      const size = this.fsImgSize ?? { width: 800, height: 600 };
+      const scale = Math.min((this.size.width - 24) / size.width, (this.size.height - 90) / size.height, 1.5);
+      body = div().flex_1().min_h(0).flex().items_center().justify_center().overflow_hidden()
+        .child(image(this.fsBody.image).w(Math.max(1, size.width * scale)).h(Math.max(1, size.height * scale)));
+    } else if (v.kind === "markdown") {
+      body = div().flex_1().min_h(0).overflow_y_scrollbar().px(16).py(14)
+        .child(TextView.markdown(`fs-md-${v.path}`, this.fsBody.text).raw_html(false).selectable(true).text_size(13));
+    } else {
+      // Plain text keeps its shape: an html TextView with the body escaped into a pre block.
+      const escaped = this.fsBody.text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      body = div().flex_1().min_h(0).overflow_y_scrollbar().px(16).py(14)
+        .child(TextView.html("fs-text", `<pre style="margin:0;white-space:pre-wrap;font:12.5px/1.55 ui-monospace,Menlo,monospace">${escaped}</pre>`));
+    }
+    return v_flex().size_full()
+      .child(v_flex().flex_none().h(narrow ? 46 : 56).px(14).gap(10).items_center().border_b_1().border_color(t.border).bg(t.chrome)
+        .child(h_flex().flex_1().min_w(0).gap(10).items_center()
+          .child(this.button(t, "fs-back", narrow ? "‹" : "‹ On disk", (cx) => this.closeFs(cx)))
+          .child(v_flex().flex_1().min_w(0).gap(2)
+            .child(h_flex().gap(8).items_center()
+              .child(div().min_w(0).truncate().text_size(14).font_semibold().child(v.path))
+              .child(div().flex_none().px(6).h(17).flex().items_center().rounded(4).bg(t.chrome).text_size(10.5).text_color(t.muted).child(v.kind)))
+            .child(div().truncate().text_size(11).text_color(t.dim).child(`${v.group.title} · ${v.group.cwd} · ${v.when}`)))))
+      .children([this.banner(t)].filter(Boolean))
+      .child(body);
   }
 
   /** Runs one action, shows its error, then reloads. */
@@ -223,7 +339,8 @@ export default class Artifacts extends View {
             .child(this.small(t, "review-browser", "Open review", (cx) => this.review(rows.length ? rows.map((r) => r.id) : list.map((r) => r.id), cx))))
         .child(h_flex().gap(6).flex_wrap().children(A.FILTERS.map(chip))))
       .children([this.banner(t)].filter(Boolean))
-      .child(div().id("rows").flex_1().min_h(0).overflow_y_scrollbar().child(div().px(pad).pt(4).pb(24).child(body)));
+      .child(div().id("rows").flex_1().min_h(0).overflow_y_scrollbar()
+        .child(div().px(pad).pt(4).pb(24).children([body, this.fsSection(t)].filter(Boolean))));
   }
 
   thread(t, c, canSend) {
@@ -328,6 +445,6 @@ export default class Artifacts extends View {
     const t = theme();
     return div().id("artifacts-root").size_full().bg(t.surface).text_color(t.foreground).text_size(13)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
-      .child(this.cur ? this.artifact(t) : this.library(t));
+      .child(this.fsView ? this.fsArtifact(t) : this.cur ? this.artifact(t) : this.library(t));
   }
 }

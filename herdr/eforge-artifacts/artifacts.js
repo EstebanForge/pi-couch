@@ -7,9 +7,12 @@
 // is a systemd --user unit there, so nothing here ever spawns one. install renders config.json
 // (machine, bin) into the app home; no machine detail lives in code.
 import { appHome, exec, readTextFile } from "herdr";
+import { mkdir } from "fs/promises";
 
 export const BIN = "herdr-artifact";
 export const ORIGIN = "http://127.0.0.1:7501";
+export const CONTENT = "http://127.0.0.1:7502";
+export const FS_DIR = "_artifacts";
 export const MISSING = `${BIN} is not installed on the artifacts machine (~/.local/bin). Build it there: in ~/Apps/herdr-mods, run "cargo build --release" in artifacts/cli and copy target/release/herdr-artifact to ~/.local/bin.`;
 
 let cfg = null;
@@ -40,7 +43,7 @@ export class CliError extends Error {
 // Milliseconds the remote exec may take, per command. `send` types into the agent's terminal and is
 // not idempotent, so it gets the long end: a timeout fired after the typing would report an error
 // for a comment that was in fact delivered.
-const TIMEOUTS = { list: 15000, show: 15000, status: 15000, comment: 30000, reply: 30000, resolve: 15000, reopen: 15000, send: 120000 };
+const TIMEOUTS = { list: 15000, show: 15000, status: 15000, comment: 30000, reply: 30000, resolve: 15000, reopen: 15000, send: 120000, fs: 15000 };
 
 async function started(args) {
   const { machine, bin } = await loadConfig();
@@ -71,6 +74,8 @@ export async function cli(args) {
 export const commands = {
   list: () => ["list"],
   show: (id) => ["show", id],
+  // A workdir's _artifacts listing; the door on the content port serves the same files.
+  fs: (cwd) => ["fs", "--", cwd],
   // What a person types can start with a hyphen (a list item), so it goes after `--`, where nothing is read as an option.
   comment: (id, body) => ["comment", "--author", "person", "--", id, body],
   reply: (comment, body) => ["reply", "--author", "person", "--", comment, body],
@@ -96,6 +101,76 @@ export async function reply(comment, body, sent, call = cli) {
 }
 
 /** The browser review page for one artifact, or several side by side. */
+/** The content-door URL for a workdir file: the door serves it in place, so relative siblings work. */
+export function fsUrl(url, rel) {
+  return `${CONTENT}/${url}/${rel.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+/** A folder's `fs --json` as viewer rows, newest first. */
+export function fsRows(shown, now = Date.now()) {
+  return (shown.files ?? []).map((f) => ({
+    path: f.path,
+    kind: f.kind,
+    when: ago(new Date((f.mtime ?? 0) * 1000).toISOString(), now),
+  }));
+}
+
+/** The plain-text body of a workdir file, cut at a size the panel can hold. */
+export async function fsText(group, rel, max = 400000) {
+  const { machine } = await loadConfig();
+  const abs = `${group.cwd}/${FS_DIR}/${rel}`;
+  const r = await exec("sh", ["-c", 'if [ -f "$1" ]; then head -c "$2" "$1"; else exit 3; fi', "fs-cat", abs, String(max + 1)], { on: machine, timeout: 15000 });
+  if (r.code === 3) throw new CliError("This file is gone.");
+  if (r.code !== 0) throw new CliError((r.stderr || "could not read the file").trim());
+  if (r.stdout.length > max) return `${r.stdout.slice(0, max)}\n… cut here. The rest is in the file on disk.`;
+  return r.stdout;
+}
+
+/** Copies a workdir image to the local data dir and returns its asset path for the image element.
+ *  dd rides the shell redirect straight into the file, so binary bytes never cross the text API.
+ *  Each stage lands on a new path: GPUI reuses textures by path, so a changed file must not
+ *  keep the old pixels; a prune keeps the dir from growing without end. */
+export async function stageImage(group, rel) {
+  const { machine } = await loadConfig();
+  const abs = `${group.cwd}/${FS_DIR}/${rel}`;
+  const dir = `${appHome()}/data/eforge-artifacts-fs`;
+  await mkdir(dir, { recursive: true });
+  exec("find", [dir, "-type", "f", "-mtime", "+1", "-delete"], { timeout: 5000 }).catch(() => {});
+  const name = `${group.url.slice(3, 11)}_${rel.replace(/[^A-Za-z0-9._-]/g, "_")}_${Date.now()}`;
+  const local = `${dir}/${name}`;
+  const copy = machine
+    ? ["-c", 'hc exec --on "$1" -- dd "if=$2" bs=1048576 > "$3" 2>/dev/null', "fs-copy", machine, abs, local]
+    : ["-c", 'dd "if=$1" bs=1048576 > "$2" 2>/dev/null', "fs-copy", abs, local];
+  const r = await exec("sh", copy, { timeout: 30000 });
+  const got = r.code === 0 && Number((await exec("wc", ["-c", local], { timeout: 5000 })).stdout.trim().split(/\s/)[0]);
+  if (!got) throw new CliError("Could not copy the image here.");
+  return local.slice(appHome().length + 1);
+}
+
+/** Opens a workdir html file in the browser through the content door. The review server answering
+ *  on the review port is the check that the serve unit and the forward are up at all. */
+export async function openFsPage(group, rel, deps) {
+  const url = fsUrl(group.url, rel);
+  const { run = exec, get = fetch, platform = "macos" } = deps;
+  if (!(await serving(get))) {
+    throw new CliError(`The review server is not answering on ${ORIGIN}. Check the herdr-artifact-serve unit on the artifacts machine and the forward to this Mac (7501 review, 7502 content).`);
+  }
+  await run(platform === "macos" ? "open" : "xdg-open", [url]);
+  return url;
+}
+
+/** The staged image's pixel size, so the panel can fit it. sips on the Mac, ImageMagick elsewhere,
+ *  a guess neither answers (GPUI's image element has no size callback of its own). */
+export async function imgSize(assetPath) {
+  const abs = `${appHome()}/${assetPath}`;
+  const sips = await exec("sips", ["-g", "pixelWidth", "-g", "pixelHeight", abs], { timeout: 5000 }).catch(() => null);
+  const width = Number(/pixelWidth:\s*(\d+)/.exec(sips?.stdout ?? "")?.[1]);
+  const height = Number(/pixelHeight:\s*(\d+)/.exec(sips?.stdout ?? "")?.[1]);
+  if (width && height) return { width, height };
+  const magick = await exec("magick", ["identify", "-ping", "-format", "%w %h", abs], { timeout: 5000 }).catch(() => null);
+  const [mw, mh] = (magick?.stdout ?? "").trim().split(/\s+/).map(Number);
+  return mw && mh ? { width: mw, height: mh } : { width: 800, height: 600 };
+}
 /** Which artifact the person is looking at (null: the library). A slow answer for one they have left is dropped. */
 export class Looking {
   constructor() { this.id = null; }
