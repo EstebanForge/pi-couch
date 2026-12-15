@@ -83,6 +83,11 @@ func (a *app) fsArtifacts(cwd string) []pi.Artifact {
 			}
 			return nil
 		}
+		// Dotfiles are macOS metadata sidecars and editor droppings,
+		// never deliverables; hidden dirs stay hidden too.
+		if strings.HasPrefix(d.Name(), ".") {
+			return nil
+		}
 		if !d.Type().IsRegular() {
 			return nil
 		}
@@ -137,6 +142,14 @@ func (a *app) apiArtifactFsFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel := r.PathValue("path")
+	// Same dotfile rule as the scan: what it will not list, this door
+	// will not serve.
+	for _, seg := range strings.Split(rel, "/") {
+		if strings.HasPrefix(seg, ".") {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+	}
 	if !fsRefSafe(rel) || strings.Count(rel, "/")+1 > fsArtifactsDepth {
 		// Same depth cap as the scan: what the panel cannot list, this
 		// door cannot serve either.

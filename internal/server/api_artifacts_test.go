@@ -165,7 +165,7 @@ func fsFixtureDir(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "_artifacts")
-	for _, f := range []string{"report.html", "shots/a.png", "notes.md", "data.csv"} {
+	for _, f := range []string{"report.html", "shots/a.png", "notes.md", "data.csv", ".DS_Store"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -302,6 +302,7 @@ func TestAPIArtifactFsFileRejects(t *testing.T) {
 		"/api/sessions/s2/artifacts/fs/%2e%2e/secret.txt",
 		"/api/sessions/s2/artifacts/fs/shots/%2e%2e%2f%2e%2e%2fsecret.txt",
 		"/api/sessions/s2/artifacts/fs/missing.html",
+		"/api/sessions/s2/artifacts/fs/.DS_Store",
 		"/api/sessions/s2/artifacts/fs/outside.txt",
 		"/api/sessions/s2/artifacts/fs/lvl1/lvl2/lvl3/deep.txt",
 		"/api/sessions/nope/artifacts/fs/report.html",
