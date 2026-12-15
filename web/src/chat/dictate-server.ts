@@ -14,13 +14,47 @@ import { audioWav, mergeChunks, resampleTo16k } from "./audio-encode";
 // relay's 20 MB dictateMaxBytes.
 const MAX_SECONDS = 600;
 
-export async function probeServerDictation(): Promise<boolean> {
+export type ServerDictationProbe = { enabled: boolean; enhance: boolean };
+
+export async function probeServerDictation(): Promise<ServerDictationProbe> {
 	try {
 		const res = await fetch("/api/dictate");
-		return res.ok;
+		if (!res.ok) return { enabled: false, enhance: false };
+		const out = (await res.json().catch(() => null)) as { enhance?: boolean } | null;
+		return { enabled: true, enhance: !!out?.enhance };
 	} catch {
-		return false;
+		return { enabled: false, enhance: false };
 	}
+}
+
+// polishTranscript sends a finished transcript through the server's
+// external-model cleanup (ADR-0019 amendment). Null means the polish
+// pass failed or is unavailable: the caller keeps the raw text.
+export async function polishTranscript(text: string): Promise<string | null> {
+	try {
+		const res = await fetch("/api/dictate/polish", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ text }),
+		});
+		if (!res.ok) return null;
+		const out = (await res.json().catch(() => null)) as { text?: string } | null;
+		const polished = out?.text?.trim();
+		return polished ? polished : null;
+	} catch {
+		return null;
+	}
+}
+
+// swapDictatedTail replaces the raw dictation tail with the polished
+// text. Shared by every useDictation consumer so all prompt boxes
+// polish identically. If the tail no longer matches (user edits during
+// the polish window), the user's text wins and the swap is skipped.
+export function swapDictatedTail(cur: string, raw: string, polished: string): string {
+	const base = cur.trimEnd();
+	if (!base.endsWith(raw)) return cur;
+	const head = base.slice(0, base.length - raw.length).trimEnd();
+	return head ? `${head} ${polished}` : polished;
 }
 
 export type ServerDictation = { stop: () => Promise<void> };
@@ -55,9 +89,14 @@ function playCue(dir: "up" | "down") {
 
 export async function startServerDictation(cb: {
 	onFinal: (text: string) => void;
+	/** Fires after onFinal when enhancement is on: swaps the raw tail. */
+	onPolished: (raw: string, polished: string) => void;
+	/** The polish pass failed; the raw text stays in place. */
+	onPolishFailed: () => void;
 	onEnd: () => void;
 	onError: (reason: string) => void;
 	onLevel?: (rms: number) => void;
+	enhance: boolean;
 }): Promise<ServerDictation | null> {
 	// Before the first await: inside the tap gesture, so the context is
 	// allowed to run on iOS where post-await activation may lapse.
@@ -161,6 +200,14 @@ export async function startServerDictation(cb: {
 					return;
 				}
 				cb.onFinal(text);
+				if (cb.enhance) {
+					const polished = await polishTranscript(text);
+					if (polished) {
+						cb.onPolished(text, polished);
+					} else {
+						cb.onPolishFailed();
+					}
+				}
 				cb.onEnd();
 			} catch {
 				cb.onError("audio processing failed");

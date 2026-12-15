@@ -35,6 +35,7 @@ import {
 	uploadAttachments,
 	useAttachmentState,
 } from "../attachments";
+import { swapDictatedTail } from "../chat/dictate-server";
 import { dispositionFor } from "../chat/disposition";
 import { ESC_SETTLE_MS, orderKeys, type QuickKey } from "../chat/quick-keys";
 import { useDictation } from "../chat/use-dictation";
@@ -95,6 +96,9 @@ export const Composer = memo(function Composer(props: {
 	const { files, filesRef, setFiles } = useAttachmentState();
 	const [notice, setNotice] = useState("");
 	const [toast, setToast] = useState("");
+	// Polish outcome flashes are short by design: the result lands in the
+	// text immediately, so the toast only confirms or reports the fall-back.
+	const [polishToast, setPolishToast] = useState("");
 	const [sheet, setSheet] = useState<"none" | "model" | "thinking" | "commands" | "attach">("none");
 	const [qaStep, setQaStep] = useState<"menu" | "skills" | "commands" | "prompts">("menu");
 	const [qaFilter, setQaFilter] = useState("");
@@ -113,6 +117,11 @@ export const Composer = memo(function Composer(props: {
 	// recognizers) parked in use-dictation; the sheets reuse it.
 	const mic = useDictation({
 		onAppend: (t) => setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t)),
+		onPolished: (raw, polished) => {
+			setText((cur) => swapDictatedTail(cur, raw, polished));
+			setPolishToast("Transcript polished");
+		},
+		onPolishFail: () => setPolishToast("Polish failed: raw transcript kept"),
 		onFail: (reason) => setNotice(`Dictation failed: ${reason}.`),
 		enabled: !props.disabled,
 	});
@@ -410,6 +419,12 @@ export const Composer = memo(function Composer(props: {
 		return () => clearTimeout(t);
 	}, [toast]);
 
+	useEffect(() => {
+		if (!polishToast) return;
+		const t = setTimeout(() => setPolishToast(""), 1500);
+		return () => clearTimeout(t);
+	}, [polishToast]);
+
 	const runModelsRefresh = () => {
 		if (modelsRefreshing) return;
 		hapticTick();
@@ -590,6 +605,14 @@ export const Composer = memo(function Composer(props: {
 				</div>
 			)}
 
+			{mic.state === "improving" && (
+				<div className="flex w-full items-center gap-2 px-3 pb-1 text-[12px] text-muted">
+					<FaSparkles size={12} className="text-primary" />
+					<Spinner size={12} className="text-primary" />
+					<span>Improving transcript…</span>
+				</div>
+			)}
+
 			{notice && (
 				<button
 					type="button"
@@ -709,9 +732,11 @@ export const Composer = memo(function Composer(props: {
 										? "Stop dictation"
 										: mic.state === "busy"
 											? "Transcribing"
-											: hasText || mic.mode === "none"
-												? "Send"
-												: "Start dictation"
+											: mic.state === "improving"
+												? "Improving transcript"
+												: hasText || mic.mode === "none"
+													? "Send"
+													: "Start dictation"
 								}
 								onClick={() => {
 									// Dictation states win over text: the finals land
@@ -728,7 +753,10 @@ export const Composer = memo(function Composer(props: {
 									mic.toggle();
 								}}
 								disabled={
-									mic.state === "busy" || (hasText && !canSend) || (!hasText && mic.mode === "none")
+									mic.state === "busy" ||
+									mic.state === "improving" ||
+									(hasText && !canSend) ||
+									(!hasText && mic.mode === "none")
 								}
 								className={`press-scale grid h-10 w-10 shrink-0 place-items-center rounded-full text-[16px] transition-all ${
 									mic.state === "rec"
@@ -742,6 +770,8 @@ export const Composer = memo(function Composer(props: {
 									<Spinner size={16} />
 								) : mic.state === "rec" ? (
 									<FaStop size={16} />
+								) : mic.state === "improving" ? (
+									<FaSparkles size={15} className="animate-pulse text-primary" />
 								) : hasText || mic.mode === "none" ? (
 									<FaPaperPlane size={17} />
 								) : (
@@ -1115,7 +1145,7 @@ export const Composer = memo(function Composer(props: {
 				</div>
 			</Sheet>
 
-			<Toast opened={toast !== ""}>{toast}</Toast>
+			<Toast opened={toast !== "" || polishToast !== ""}>{polishToast || toast}</Toast>
 		</div>
 	);
 });

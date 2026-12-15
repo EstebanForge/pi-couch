@@ -131,19 +131,19 @@ func (e *dictateEnhancer) polish(ctx context.Context, text string) (string, erro
 }
 
 // apiDictateGet is the composer's probe: 200 means the mic may render,
-// 404 (disabled) means it must not.
+// 404 (disabled) means it must not. The enhance flag tells the client
+// whether a polish pass exists after transcription.
 func (a *app) apiDictateGet(w http.ResponseWriter, r *http.Request) {
 	if a.dictateAddr == "" {
 		http.NotFound(w, r)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"enabled": true})
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "enhance": a.dictateEnhance != nil})
 }
 
 // apiDictatePost relays a 16 kHz mono WAV body to the sidecar and
-// passes its status and body through, so the client sees the same
-// contract the sidecar defines. A successful transcript additionally
-// runs through the enhancer when one is configured (ADR-0019).
+// passes its status and body through untouched, so the client sees the
+// same contract the sidecar defines. Polish is a separate endpoint.
 func (a *app) apiDictatePost(w http.ResponseWriter, r *http.Request) {
 	if a.dictateAddr == "" {
 		http.NotFound(w, r)
@@ -177,32 +177,37 @@ func (a *app) apiDictatePost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "dictation backend error", http.StatusBadGateway)
 		return
 	}
-	// Enhancement rides only the success path: the sidecar's error
-	// statuses and bodies stay untouched for the client to interpret.
-	if a.dictateEnhance != nil && resp.StatusCode == http.StatusOK {
-		out = a.maybePolish(r.Context(), out)
-	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.StatusCode)
 	w.Write(out)
 }
 
-// maybePolish swaps the sidecar transcript for the Gemini cleanup when
-// enhancement is on. Tolerant by design: a parse miss, blank text or
-// any Gemini failure passes the raw body through, so dictation never
-// breaks on the enhancer.
-func (a *app) maybePolish(ctx context.Context, body []byte) []byte {
-	var out struct {
+// apiDictatePolish runs the enhancer over a finished transcript. The
+// client calls it after the raw text has landed, so the phases are
+// visible and a failure keeps the raw text (ADR-0019 amendment).
+// 404 means enhancement is off: the client must skip the polish UI.
+func (a *app) apiDictatePolish(w http.ResponseWriter, r *http.Request) {
+	if a.dictateEnhance == nil {
+		http.NotFound(w, r)
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "transcript too large"})
+		return
+	}
+	var in struct {
 		Text string `json:"text"`
 	}
-	if json.Unmarshal(body, &out) != nil || strings.TrimSpace(out.Text) == "" {
-		return body
+	if json.Unmarshal(body, &in) != nil || strings.TrimSpace(in.Text) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "empty transcript"})
+		return
 	}
-	text, err := a.dictateEnhance.polish(ctx, out.Text)
+	text, err := a.dictateEnhance.polish(r.Context(), in.Text)
 	if err != nil {
-		a.logger.Warn("dictate enhance fallback", "err", err)
-		return body
+		a.logger.Warn("dictate enhance failed", "err", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "polish failed"})
+		return
 	}
-	b, _ := json.Marshal(map[string]string{"text": text})
-	return b
+	writeJSON(w, http.StatusOK, map[string]string{"text": text})
 }

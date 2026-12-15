@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,8 +61,12 @@ func dictateApp(t *testing.T, sidecar string) (*app, http.Handler) {
 }
 
 func dictateReq(t *testing.T, a *app, h http.Handler, method string, body []byte) *httptest.ResponseRecorder {
+	return dictateReqAt(t, a, h, method, "/api/dictate", body)
+}
+
+func dictateReqAt(t *testing.T, a *app, h http.Handler, method, path string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, "/api/dictate", strings.NewReader(string(body)))
+	req := httptest.NewRequest(method, path, strings.NewReader(string(body)))
 	req.Host = "127.0.0.1:8090"
 	if a.accessToken != "" {
 		req.Header.Set("Authorization", "Bearer "+a.accessToken)
@@ -85,8 +90,15 @@ func TestDictateProbeEnabled(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d, want 200", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "enabled") {
-		t.Fatalf("body %s", rec.Body.String())
+	var probe struct {
+		Enabled bool `json:"enabled"`
+		Enhance bool `json:"enhance"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &probe); err != nil {
+		t.Fatalf("probe %s: %v", rec.Body.String(), err)
+	}
+	if !probe.Enabled || probe.Enhance {
+		t.Fatalf("probe %+v, want enabled true enhance false", probe)
 	}
 }
 

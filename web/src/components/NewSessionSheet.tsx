@@ -1,6 +1,7 @@
 import { Sheet } from "konsta/react";
 import { useEffect, useState } from "react";
 import { createQuickAgent } from "../api";
+import { swapDictatedTail } from "../chat/dictate-server";
 import { useDictation } from "../chat/use-dictation";
 import { navigate, useSheetBack } from "../nav";
 import { DirBrowser } from "./DirBrowser";
@@ -20,6 +21,8 @@ export function NewSessionSheet({ opened, onClose }: { opened: boolean; onClose:
 	const [error, setError] = useState("");
 	const mic = useDictation({
 		onAppend: (t) => setPrompt((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t)),
+		onPolished: (raw, polished) => setPrompt((cur) => swapDictatedTail(cur, raw, polished)),
+		onPolishFail: () => setError("Polish failed: raw transcript kept."),
 		onFail: (reason) => setError(`Dictation failed: ${reason}.`),
 	});
 

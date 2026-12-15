@@ -20,11 +20,21 @@ Server-side dictation (Parakeet v3 sidecar, POST /api/dictate) returns raw trans
 
 5. **Cheapest tier, minimal thinking.** Default model `gemini-3.5-flash-lite` (config override). The request carries `thinkingConfig.thinkingLevel: "MINIMAL"` — the floor on 3.x models: `thinkingBudget: 0` is rejected with 400 by gemini-3.5-flash-lite and no OFF level exists (googleapis/python-genai#2936), while the default level is MEDIUM, so setting it explicitly is the latency and cost win.
 
-6. **One call, no client surface.** A single generateContent per dictation inside a ~20s budget, swallowed by the client's existing transcribing wait; no distinct polishing state, no retries in v1. Legacy browser/native dictation never hits the server, so polish covers the Parakeet path only.
+6. **One call, no retries.** A single generateContent per polish inside a ~20s budget; no retries in v1. Legacy browser/native dictation never hits the server, so polish covers the Parakeet path only.
 
 ## Consequences
 
 - With enhance on, transcript text is third-party data: turning the flag on is the user's explicit consent. Off by default keeps the base deployment egress-free.
 - Cost is negligible — a dictation is a few hundred tokens at flash-lite rates.
 - Model drift is a config bump, not code: the default name may need updating if Google retires the model.
-- The relay's "untouched passthrough" property (hc contract) now holds for error statuses only; success bodies may carry polished text.
+- The relay's "untouched passthrough" property (hc contract) held for error statuses only in v1; the amendment below restores it unconditionally.
+
+## Amendment 1 (2026-12-15: client-orchestrated polish)
+
+Esteban asked for visible phases: a running indicator, a quick success, an error that keeps the text. A single swallowed call inside the transcribing wait cannot show phases, so the polish moved out of the relay into its own endpoint the client calls on purpose.
+
+The relay `POST /api/dictate` is again a pure passthrough of the sidecar's status and body. The polish surface is `POST /api/dictate/polish`: `{"text"}` in, `{"text"}` out, 404 when enhancement is off, 400 on blank or unparseable text, 502 when Gemini fails. The `GET /api/dictate` probe carries an `enhance` flag so the client shows no polish UI when the feature is off.
+
+The client orchestrates: the raw transcript lands in the composer as soon as the sidecar answers (first text is faster than v1), an "Improving transcript…" chip runs during the polish call, then a 1.5-second success or error flash. On failure the raw transcript stays in place; the swap is skipped when the user edited the tail during the polish window, so user text wins.
+
+Consequences: the wire has two dictate surfaces instead of one; sending is blocked for the polish window so the user never sends text that is about to be swapped; the other prompt boxes (new-session sheet, agent launcher) swap through the same shared helper and surface failures through their existing error lines.

@@ -6,6 +6,7 @@ import {
 	uploadAttachments,
 	useAttachmentState,
 } from "../attachments";
+import { swapDictatedTail } from "../chat/dictate-server";
 import { useDictation } from "../chat/use-dictation";
 import { clampThinking, levelsForModel } from "../thinking";
 import { FaCaretDown, FaMicrophone, FaPaperclip, FaStop, FaXmark } from "./fa";
@@ -39,6 +40,11 @@ export function AgentLauncherFields({
 	const nextId = useRef(1);
 	const mic = useDictation({
 		onAppend: (t) => setPrompt((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t)),
+		onPolished: (raw, polished) => setPrompt((cur) => swapDictatedTail(cur, raw, polished)),
+		onPolishFail: () =>
+			onDictationFail
+				? onDictationFail("polish failed: raw transcript kept")
+				: console.warn("dictation polish failed: raw transcript kept"),
 		onFail: (reason) =>
 			onDictationFail ? onDictationFail(reason) : console.warn(`dictation failed: ${reason}`),
 		enabled: !busy,

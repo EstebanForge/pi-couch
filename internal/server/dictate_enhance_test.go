@@ -222,7 +222,9 @@ func enhanceApp(t *testing.T, sidecar, gemini string) (*app, http.Handler) {
 	return a, h
 }
 
-func TestDictateRelayEnhancesText(t *testing.T) {
+// apiDictatePost is the pure sidecar relay: polish is a separate
+// endpoint the client calls only when it wants to (ADR-0019 amendment).
+func TestDictateRelayStaysPure(t *testing.T) {
 	var calls []geminiCall
 	gs := fakeGemini(t, http.StatusOK, geminiResponse("hello there"), &calls)
 	defer gs.Close()
@@ -233,57 +235,81 @@ func TestDictateRelayEnhancesText(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d body %s", rec.Code, rec.Body.String())
 	}
-	if rec.Body.String() != `{"text":"hello there"}` {
-		t.Fatalf("body %s", rec.Body.String())
+	if rec.Body.String() != `{"text":"uh hello   there"}` {
+		t.Fatalf("relay polished the body: %s", rec.Body.String())
 	}
-	if len(calls) != 1 {
-		t.Fatalf("gemini calls %d", len(calls))
+	if len(calls) != 0 {
+		t.Fatalf("gemini called from the relay: %d", len(calls))
 	}
 }
 
-func TestDictateRelayEnhanceFallsBack(t *testing.T) {
-	gs := fakeGemini(t, http.StatusInternalServerError, `{"error":"boom"}`, nil)
+func polishReq(t *testing.T, a *app, h http.Handler, body string) *httptest.ResponseRecorder {
+	return dictateReqAt(t, a, h, http.MethodPost, "/api/dictate/polish", []byte(body))
+}
+
+func TestDictatePolishEndpoint(t *testing.T) {
+	var calls []geminiCall
+	gs := fakeGemini(t, http.StatusOK, geminiResponse("hello there"), &calls)
 	defer gs.Close()
-	ss := fakeSidecar(t, http.StatusOK, `{"text":"raw text"}`, nil)
-	defer ss.Close()
-	a, h := enhanceApp(t, ss.URL, gs.URL)
-	rec := dictateReq(t, a, h, http.MethodPost, wav16k(100))
+	a, h := enhanceApp(t, "http://127.0.0.1:1", gs.URL)
+	rec := polishReq(t, a, h, `{"text":"uh hello   there"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d body %s", rec.Code, rec.Body.String())
 	}
-	if rec.Body.String() != `{"text":"raw text"}` {
+	if got := strings.TrimRight(rec.Body.String(), "\n"); got != `{"text":"hello there"}` {
+		t.Fatalf("body %s", got)
+	}
+	if len(calls) != 1 || calls[0].userText != "uh hello   there" {
+		t.Fatalf("gemini calls %+v", calls)
+	}
+}
+
+func TestDictatePolishEndpointError(t *testing.T) {
+	gs := fakeGemini(t, http.StatusInternalServerError, `{"error":"boom"}`, nil)
+	defer gs.Close()
+	a, h := enhanceApp(t, "http://127.0.0.1:1", gs.URL)
+	rec := polishReq(t, a, h, `{"text":"raw text"}`)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("code %d body %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "error") {
 		t.Fatalf("body %s", rec.Body.String())
 	}
 }
 
-func TestDictateRelayEnhanceSkipsBlank(t *testing.T) {
+func TestDictatePolishEndpointGuards(t *testing.T) {
 	var calls []geminiCall
 	gs := fakeGemini(t, http.StatusOK, geminiResponse("x"), &calls)
 	defer gs.Close()
-	ss := fakeSidecar(t, http.StatusOK, `{"text":"   "}`, nil)
-	defer ss.Close()
-	a, h := enhanceApp(t, ss.URL, gs.URL)
-	rec := dictateReq(t, a, h, http.MethodPost, wav16k(100))
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"text":"   "}` {
-		t.Fatalf("code %d body %s", rec.Code, rec.Body.String())
+	// No enhancer configured: the polish surface must be absent.
+	a, h := dictateApp(t, "http://127.0.0.1:1")
+	if rec := polishReq(t, a, h, `{"text":"hi"}`); rec.Code != http.StatusNotFound {
+		t.Fatalf("no enhancer: code %d, want 404", rec.Code)
+	}
+	// Enhancer present: blank and junk bodies are 400s, no Gemini call.
+	a, h = enhanceApp(t, "http://127.0.0.1:1", gs.URL)
+	if rec := polishReq(t, a, h, `{"text":"   "}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("blank: code %d, want 400", rec.Code)
+	}
+	if rec := polishReq(t, a, h, `not json`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("junk: code %d, want 400", rec.Code)
 	}
 	if len(calls) != 0 {
-		t.Fatalf("gemini called %d times for blank text", len(calls))
+		t.Fatalf("gemini called from guard paths: %d", len(calls))
 	}
 }
 
-func TestDictateRelayEnhanceOnlyOnSidecarOK(t *testing.T) {
-	var calls []geminiCall
-	gs := fakeGemini(t, http.StatusOK, geminiResponse("x"), &calls)
-	defer gs.Close()
-	ss := fakeSidecar(t, http.StatusUnsupportedMediaType, "want 16kHz mono s16", nil)
-	defer ss.Close()
-	a, h := enhanceApp(t, ss.URL, gs.URL)
-	rec := dictateReq(t, a, h, http.MethodPost, []byte("junk"))
-	if rec.Code != http.StatusUnsupportedMediaType {
-		t.Fatalf("code %d", rec.Code)
+func TestDictateProbeCarriesEnhance(t *testing.T) {
+	var probe struct {
+		Enabled bool `json:"enabled"`
+		Enhance bool `json:"enhance"`
 	}
-	if len(calls) != 0 {
-		t.Fatalf("gemini called on sidecar error: %d", len(calls))
+	a, h := enhanceApp(t, "http://127.0.0.1:1", "http://127.0.0.1:1")
+	rec := dictateReq(t, a, h, http.MethodGet, nil)
+	if err := json.Unmarshal(rec.Body.Bytes(), &probe); err != nil {
+		t.Fatalf("probe %s: %v", rec.Body.String(), err)
+	}
+	if !probe.Enabled || !probe.Enhance {
+		t.Fatalf("probe %+v, want enabled true enhance true", probe)
 	}
 }

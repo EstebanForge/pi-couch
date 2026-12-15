@@ -273,6 +273,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /api/sessions/{key}/model", a.apiModel)
 	mux.HandleFunc("GET /api/dictate", a.apiDictateGet)
 	mux.HandleFunc("POST /api/dictate", a.apiDictatePost)
+	mux.HandleFunc("POST /api/dictate/polish", a.apiDictatePolish)
 	mux.HandleFunc("POST /api/sessions/{key}/thinking", a.apiThinking)
 	mux.HandleFunc("POST /api/bridge/dialog", a.apiBridgeDialog)
 	mux.HandleFunc("POST /api/bridge/rewind", a.apiBridgeRewind)
