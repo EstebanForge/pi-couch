@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 	"github.com/EstebanForge/pi-couch/internal/hc"
 	"github.com/EstebanForge/pi-couch/internal/pi"
 )
@@ -401,7 +402,7 @@ func hcDialogApp(t *testing.T) (*app, string) {
 		logger:      slog.New(slog.NewTextHandler(testDiscard{}, nil)),
 		idx:         pi.NewIndex(root),
 		home:        testHome(),
-		answered:    newDialogMemos(),
+		answered:    dialog.New(time.Now),
 		models:      newModelsCache(filepath.Join(t.TempDir(), "models.json")),
 		memory:      newMemoryProbe("", ""),
 		bridge:      map[string]bridgeEntry{},

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 )
 
 // confirmPaint builds pi's confirm dialog paint for the given title,
@@ -94,6 +96,8 @@ func TestDialogAnswerMemoReleasesOnSendFailure(t *testing.T) {
 // instance answers instead of 409ing forever.
 func TestDialogAnswerMemoAllowsRePresentedDialog(t *testing.T) {
 	a, sessPath := hcDialogApp(t)
+	clock := func() time.Time { return time.Now() }
+	a.answered = dialog.New(func() time.Time { return clock() })
 	confirm := confirmPaint("Allow?")
 	drv, f := startHCFake(t, sessPath, confirm, confirm, confirm, confirm, confirm)
 	wireHC(a, drv)
@@ -109,7 +113,7 @@ func TestDialogAnswerMemoAllowsRePresentedDialog(t *testing.T) {
 	if rec := memoAnswer(t, a); rec.Code != http.StatusConflict {
 		t.Fatalf("double tap: code=%d, want 409", rec.Code)
 	}
-	a.answered.now = func() time.Time { return time.Now().Add(2 * dialogClaimTTL) }
+	clock = func() time.Time { return time.Now().Add(2 * dialog.ClaimTTL) }
 	if rec := memoAnswer(t, a); rec.Code != http.StatusOK {
 		t.Fatalf("re-presented dialog after TTL: code=%d, want 200", rec.Code)
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 	"github.com/EstebanForge/pi-couch/internal/hc"
 	"io"
 	"log/slog"
@@ -102,7 +103,7 @@ func streamTestApp(t *testing.T) (*app, string, http.Handler) {
 		idx:         pi.NewIndex(root),
 		home:        testHome(),
 		watcher:     w,
-		answered:    newDialogMemos(),
+		answered:    dialog.New(time.Now),
 		models:      newModelsCache(filepath.Join(t.TempDir(), "models.json")),
 		memory:      newMemoryProbe("", ""),
 		dialogLatch: map[string]*dialogWire{},

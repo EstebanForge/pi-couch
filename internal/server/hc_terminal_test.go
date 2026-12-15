@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 	"github.com/EstebanForge/pi-couch/internal/hc"
 	"github.com/EstebanForge/pi-couch/internal/pi"
 )
@@ -238,7 +239,7 @@ func hcStreamApp(t *testing.T) (*app, *hcStreamFake) {
 		idx:         pi.NewIndex(root),
 		drv:         drv,
 		bridge:      map[string]bridgeEntry{},
-		answered:    newDialogMemos(),
+		answered:    dialog.New(time.Now),
 		models:      newModelsCache(t.TempDir()),
 		memory:      newMemoryProbe("", ""),
 		dialogLatch: map[string]*dialogWire{},

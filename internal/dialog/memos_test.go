@@ -1,12 +1,12 @@
-package server
+package dialog
 
 import (
 	"testing"
 	"time"
 )
 
-func TestDialogMemosFirstWriterWins(t *testing.T) {
-	m := newDialogMemos()
+func TestMemosFirstWriterWins(t *testing.T) {
+	m := New(time.Now)
 	if !m.Claim("d1") {
 		t.Fatal("first claim must win")
 	}
@@ -22,8 +22,8 @@ func TestDialogMemosFirstWriterWins(t *testing.T) {
 	}
 }
 
-func TestDialogMemosRollOver(t *testing.T) {
-	m := newDialogMemos()
+func TestMemosRollOver(t *testing.T) {
+	m := New(time.Now)
 	m.cap = 3
 	for _, id := range []string{"a", "b", "c"} {
 		if !m.Claim(id) {
@@ -53,9 +53,9 @@ func TestDialogMemosRollOver(t *testing.T) {
 // A claim older than the TTL must be claimable again: pi re-presents
 // identical dialog content (same pane id) minutes later, and the memo
 // only guards the in-flight double-tap race.
-func TestDialogMemosClaimExpiresAfterTTL(t *testing.T) {
+func TestMemosClaimExpiresAfterTTL(t *testing.T) {
 	now := time.Unix(0, 0)
-	m := newDialogMemos()
+	m := New(time.Now)
 	m.now = func() time.Time { return now }
 	if !m.Claim("d1") {
 		t.Fatal("first claim must win")
@@ -63,7 +63,7 @@ func TestDialogMemosClaimExpiresAfterTTL(t *testing.T) {
 	if m.Claim("d1") {
 		t.Fatal("claim inside the TTL must lose")
 	}
-	now = now.Add(dialogClaimTTL - time.Second)
+	now = now.Add(ClaimTTL - time.Second)
 	if m.Claim("d1") {
 		t.Fatal("claim one tick inside the TTL must lose")
 	}
@@ -78,8 +78,8 @@ func TestDialogMemosClaimExpiresAfterTTL(t *testing.T) {
 
 // Release must reach the prev generation: a claim that rotated can
 // never otherwise be released, a second stuck-forever path.
-func TestDialogMemosReleaseReachesPrev(t *testing.T) {
-	m := newDialogMemos()
+func TestMemosReleaseReachesPrev(t *testing.T) {
+	m := New(time.Now)
 	m.cap = 1
 	if !m.Claim("a") || !m.Claim("b") {
 		t.Fatal("setup claims must win")
