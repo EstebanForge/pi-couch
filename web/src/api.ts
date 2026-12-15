@@ -163,12 +163,14 @@ export type SessionPreview = {
 // carries the declaration, bytes live in the server's artifacts dir.
 export type Artifact = {
 	seq: number;
-	kind: "markdown" | "html" | "images" | "url";
+	kind: "markdown" | "html" | "images" | "url" | "file";
 	title: string;
 	time?: number;
 	content?: string;
 	refs?: string[];
 	url?: string;
+	/** non-transcript source: "fs" = a file under the session workdir's _artifacts folder */
+	src?: "fs";
 };
 
 export type ArtifactsResponse = { artifacts: Artifact[] };
@@ -181,6 +183,14 @@ export async function getArtifacts(key: string): Promise<ArtifactsResponse> {
 
 export const artifactFileUrl = (key: string, seq: number, ref: string) =>
 	`/api/sessions/${encodeURIComponent(key)}/artifacts/${seq}/file/${encodeURIComponent(ref)}`;
+
+// Workdir _artifacts files keep their slashes: encode per segment so
+// the path stays a path.
+export const artifactFsFileUrl = (key: string, ref: string) =>
+	`/api/sessions/${encodeURIComponent(key)}/artifacts/fs/${ref
+		.split("/")
+		.map(encodeURIComponent)
+		.join("/")}`;
 
 export async function getSessionPreview(key: string): Promise<SessionPreview> {
 	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/preview`);

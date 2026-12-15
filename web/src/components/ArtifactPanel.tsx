@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { type Artifact, artifactFileUrl } from "../api";
+import { type Artifact, artifactFileUrl, artifactFsFileUrl } from "../api";
 import { type ArtifactFilter, filterByKind } from "../artifacts";
 import { useSheetBack } from "../nav";
 import {
 	FaChevronLeft,
 	FaChevronRight,
+	FaFile,
 	FaFileCode,
 	FaFileLines,
 	FaImages,
@@ -26,6 +27,7 @@ function KindIcon({ kind }: { kind: Artifact["kind"] }) {
 	if (kind === "images") return <FaImages size={18} className={cls} />;
 	if (kind === "html") return <FaFileCode size={18} className={cls} />;
 	if (kind === "url") return <FaLinkSimple size={18} className={cls} />;
+	if (kind === "file") return <FaFile size={18} className={cls} />;
 	return <FaFileLines size={18} className={cls} />;
 }
 
@@ -36,7 +38,9 @@ function kindLabel(kind: Artifact["kind"]): string {
 			? "HTML"
 			: kind === "images"
 				? "Images"
-				: "Link";
+				: kind === "file"
+					? "File"
+					: "Link";
 }
 
 // The host is the part of a link artifact worth reading at a glance;
@@ -167,7 +171,7 @@ export function ArtifactPanel({
 					className="flex gap-1.5 overflow-x-auto border-b border-base-content/6 px-3 py-1.5"
 					style={{ scrollbarWidth: "none" }}
 				>
-					{(["all", "images", "markdown", "html", "url"] as const).map((f) => (
+					{(["all", "images", "markdown", "html", "file", "url"] as const).map((f) => (
 						<button
 							key={f}
 							type="button"
@@ -186,7 +190,9 @@ export function ArtifactPanel({
 										? "HTML"
 										: f === "images"
 											? "Images"
-											: "Links"}
+											: f === "file"
+												? "Files"
+												: "Links"}
 						</button>
 					))}
 				</div>
@@ -220,13 +226,19 @@ export function ArtifactPanel({
 										</span>
 									</>
 								);
-								// links leave the panel: the viewing device's browser
-								// owns the tab, sandbox and session
+								// links and unrenderable files leave the panel: the
+								// viewing device's browser owns the tab, sandbox and session
+								const linkHref =
+									a.kind === "url"
+										? a.url
+										: a.kind === "file" && a.refs?.[0]
+											? artifactFsFileUrl(sessionKey, a.refs[0])
+											: undefined;
 								return (
 									<li key={a.seq}>
-										{a.kind === "url" ? (
+										{linkHref !== undefined ? (
 											<a
-												href={a.url}
+												href={linkHref}
 												target="_blank"
 												rel="noopener noreferrer"
 												aria-label={`Open ${a.title} in your browser`}
@@ -276,7 +288,15 @@ export function ArtifactViewer({
 	const refs = art.refs ?? [];
 	const [zoomSrc, setZoomSrc] = useState<string | null>(null);
 	useSheetBack(!!zoomSrc, () => setZoomSrc(null));
+	// Workdir files ride the fs door, declared ones the seq door.
+	const fileUrl = (ref: string) =>
+		art.src === "fs"
+			? artifactFsFileUrl(sessionKey, ref)
+			: artifactFileUrl(sessionKey, art.seq, ref);
 	if (art.kind === "markdown") {
+		if (art.content === undefined && art.src === "fs") {
+			return <FsMarkdown url={refs[0] ? fileUrl(refs[0]) : undefined} />;
+		}
 		return (
 			<div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
 				<Markdown text={art.content ?? ""} />
@@ -284,7 +304,7 @@ export function ArtifactViewer({
 		);
 	}
 	if (art.kind === "html") {
-		const src = refs[0] ? artifactFileUrl(sessionKey, art.seq, refs[0]) : undefined;
+		const src = refs[0] ? fileUrl(refs[0]) : undefined;
 		if (!src) {
 			return <ViewerPlaceholder text="The artifact file is gone." />;
 		}
@@ -304,7 +324,7 @@ export function ArtifactViewer({
 		return <ViewerPlaceholder text="The artifact files are gone." />;
 	}
 	const idx = Math.min(Math.max(slide, 0), refs.length - 1);
-	const src = artifactFileUrl(sessionKey, art.seq, refs[idx]);
+	const src = fileUrl(refs[idx]);
 	return (
 		<div className="flex min-h-0 flex-1 flex-col bg-black/80">
 			<div className="flex min-h-0 flex-1 items-center justify-center">
@@ -353,6 +373,47 @@ function ViewerPlaceholder({ text }: { text: string }) {
 	return (
 		<div className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-muted">
 			<span>{text}</span>
+		</div>
+	);
+}
+
+// Workdir markdown arrives by fetch: the list endpoint carries only
+// paths, so the viewer pulls the body on open.
+function FsMarkdown({ url }: { url?: string }) {
+	const [text, setText] = useState<string | null>(null);
+	useEffect(() => {
+		if (!url) return;
+		let live = true;
+		setText(null);
+		fetch(url)
+			.then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+			.then((t) => {
+				if (live) setText(t);
+			})
+			.catch(() => {
+				if (live) setText("");
+			});
+		return () => {
+			live = false;
+		};
+	}, [url]);
+	if (url === undefined || text === "") {
+		return <ViewerPlaceholder text="The artifact file is gone." />;
+	}
+	if (text === null) {
+		return (
+			<div
+				role="status"
+				aria-label="Loading artifact"
+				className="flex flex-1 items-center justify-center"
+			>
+				<Spinner size={22} />
+			</div>
+		);
+	}
+	return (
+		<div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
+			<Markdown text={text} />
 		</div>
 	);
 }

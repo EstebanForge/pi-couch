@@ -32,9 +32,21 @@ Three borrows from the peer extensions survey (nicknisi artifacts, jakeryderv/pi
 
 8. **Honesty guidance rides the tool prompt.** The tool's guidelines instruct the agent to label invented data as `Sample Data` and estimates as `Estimates` (borrowed from artifact-forger's design contract). Convention, not enforcement: no validation, no UI.
 
+## Amendment 2026-12-15: filesystem-sourced artifacts from `_artifacts/`
+
+Skills already stash deliverables in a `_artifacts/` folder next to the session workdir (the folder is a machine-wide convention, globally gitignored in `~/.config/git/ignore`). Those files should be explorable on the phone without any agent action, so the panel gains a second source. Agreed in the 2026-12-15 design round (server scan, serve in place, recursive with guards, extension-mapped kinds):
+
+9. **The session workdir's `_artifacts/` folder is a second artifact source.** `GET /api/sessions/{key}/artifacts` appends the folder's files to the derived list — title is the path relative to `_artifacts/`, time is the file mtime, newest first, no declaration and no transcript entry, no extension change. The same scan covers pi and herdr-hosted sessions alike, because both are pi sessions with a workdir. The kind follows the file extension (html, images, markdown, else a new `file` kind whose row opens in the browser tab like url rows). Fs seqs are negative placeholders so they can never collide with transcript item numbers in the chip map.
+
+10. **Workdir files serve in place, never copied.** Bytes stay the skill's to edit: the file door (`GET .../artifacts/fs/<path>`) streams straight from the workdir with a revalidating cache (`private, no-cache`) instead of the declared door's write-once immutable one, and the retention sweep never touches them because nothing was stored. Guards fail closed: the folder itself must be a real directory (a symlink would escape the workdir), listed and served entries must be regular files, ref segments re-use the `[A-Za-z0-9._-]` charset, and depth and count are capped (3 levels, 200 files) with the serve door enforcing the same cap as the scan. Every response keeps the `sandbox allow-scripts` CSP; image extensions are still sniff-and-allowlist, html typed by extension, so the misnamed-payload rule of decision 3 carries over.
+
+The route shape note: ServeMux cannot register `artifacts/fs/{path...}` beside `artifacts/{seq}/file/{ref}` — neither pattern is more specific and the mux panics on the overlap. The fs door therefore dispatches through a `{rest...}` catch-all that rewrites the path value; the seq door keeps its dedicated, more specific route.
+
 ## Consequences
 
 - Agents on machines without the extension simply produce no artifacts; the panel shows its placeholder. No banner, no negotiation.
+- A session whose workdir has no `_artifacts/` folder (or whose folder is a symlink) lists only declared artifacts; the scan is one readdir on a list call that already re-derives from the transcript.
+- `_artifacts/` files are not write-once: the panel can show a file that later changes on disk, which is why the fs door must revalidate instead of caching forever.
 - The immutable cache keys on the write-once stored name (uuid suffix + `wx` flag), not on seq: a rewind can renumber seqs but never rewrites bytes.
 - Failed declarations (extension replied `ok:false`) drop out of the index entirely; pending ones (no result yet) list with no refs.
 - Orphan artifact folders whose session jsonl is gone are pruned by the retention sweep (amendment 7) once they age past `artifact_retention_days`; no migration.

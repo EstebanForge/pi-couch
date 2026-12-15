@@ -16,7 +16,7 @@ export function carriesArtifact(items: StreamItem[]): boolean {
 	);
 }
 
-export type ArtifactFilter = "all" | "markdown" | "html" | "images" | "url";
+export type ArtifactFilter = "all" | "markdown" | "html" | "images" | "url" | "file";
 
 // The panel list filter (D8): segmented chips over the kinds.
 export function filterByKind(arts: Artifact[], f: ArtifactFilter): Artifact[] {

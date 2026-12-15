@@ -175,3 +175,82 @@ describe("ArtifactPanel url kind", () => {
 		expect(html).toContain("Links");
 	});
 });
+
+describe("workdir artifacts", () => {
+	const key = "s1";
+
+	it("fs html rides the fs door, not the seq door", () => {
+		const art: Artifact = {
+			seq: -1,
+			src: "fs",
+			kind: "html",
+			title: "report.html",
+			refs: ["report.html"],
+		};
+		const html = flat(
+			renderToString(<ArtifactViewer sessionKey={key} art={art} slide={0} onSlide={() => {}} />),
+		);
+		expect(html).toContain(`/api/sessions/${key}/artifacts/fs/report.html`);
+		expect(html).not.toContain("/artifacts/-1/file/");
+	});
+
+	it("fs images slide through the fs door", () => {
+		const art: Artifact = {
+			seq: -2,
+			src: "fs",
+			kind: "images",
+			title: "shots/a.png",
+			refs: ["shots/a.png"],
+		};
+		const html = flat(
+			renderToString(<ArtifactViewer sessionKey={key} art={art} slide={0} onSlide={() => {}} />),
+		);
+		expect(html).toContain(`/api/sessions/${key}/artifacts/fs/shots/a.png`);
+	});
+
+	it("fs markdown loads by fetch, so the first paint is a spinner", () => {
+		const art: Artifact = {
+			seq: -3,
+			src: "fs",
+			kind: "markdown",
+			title: "notes.md",
+			refs: ["notes.md"],
+		};
+		const html = flat(
+			renderToString(<ArtifactViewer sessionKey={key} art={art} slide={0} onSlide={() => {}} />),
+		);
+		expect(html).toContain("Loading artifact");
+		const gone = flat(
+			renderToString(
+				<ArtifactViewer
+					sessionKey={key}
+					art={{ seq: -3, src: "fs", kind: "markdown", title: "notes.md", refs: [] }}
+					slide={0}
+					onSlide={() => {}}
+				/>,
+			),
+		);
+		expect(gone).toContain("The artifact file is gone.");
+	});
+
+	it("a file-kind row leaves through an fs anchor", () => {
+		const arts: Artifact[] = [
+			{
+				seq: -4,
+				src: "fs",
+				kind: "file",
+				title: "data.csv",
+				refs: ["data.csv"],
+				time: 1760000000000,
+			},
+		];
+		const html = flat(
+			renderToString(
+				<ArtifactPanel sessionKey={key} arts={arts} onRetry={() => {}} onClose={() => {}} />,
+			),
+		);
+		expect(html).toContain(`href="/api/sessions/${key}/artifacts/fs/data.csv"`);
+		expect(html).toContain('target="_blank"');
+		expect(html).toContain("File");
+	});
+});
