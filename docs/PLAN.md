@@ -44,7 +44,8 @@ One Android-first client that shows every pi session on this server, drives them
 - D7. Stop a Session: herdr tab or workspace close. Confirmation required. Close (hide) stays separate. The composer stop box carries Close for the session's whole workspace (D7 shipped).
 - D8. Resume from the phone: new herdr tab, agent start with `pi --session <id>`.
 - D9. Drive from any client. Phone, tablet, desktop: same server, same herdr.
-- D10. Voice input: dictate into the composer. Whistle (Apache-2.0, 16.9 MB, seven languages, CPU) compiled to WASM and run on-device in the client; 16 kHz mono capture in the TS island. Fallback: the server execs a vendored `needle` binary on an uploaded clip (ADR-0004). Model and engine pinned; keyword biasing seeded with repo and stack names.
+- D10. Voice input: dictate into the composer. Whistle (Apache-2.0, 16.9 MB, seven languages, CPU) compiled to WASM and run on-device in the client; 16 kHz mono capture in the TS island. Fallback: the server execs a vendored `needle` binary on an uploaded clip (ADR-0004). Model and engine pinned; keyword biasing seeded with repo and stack names. Shipped 2026-12-11 differently: a server-side sherpa-onnx sidecar (Parakeet v3) on 127.0.0.1:8100 behind POST /api/dictate, browser/native recognizers as fallback.
+- D11. Transcript polish: optional Gemini text cleanup after the sidecar transcribes. Off by default (`[dictate] enhance`), needs GEMINI_API_KEY in the env file; prompt is an editable Markdown file next to config.toml, auto-created from the embedded template on first enable and never overwritten. Only transcript text leaves the machine, never audio; any Gemini failure returns the raw transcript. thinkingLevel MINIMAL (the 3.x floor: budget 0 is rejected on 3.5-flash-lite). ADR-0019.
 
 ### Review
 

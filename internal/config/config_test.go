@@ -69,6 +69,55 @@ func TestLoadMalformedFailsLoud(t *testing.T) {
 	}
 }
 
+func TestDictateEnhanceDefaults(t *testing.T) {
+	cfg := Defaults()
+	if cfg.Dictate.Enhance {
+		t.Fatal("enhance must default off")
+	}
+	if cfg.Dictate.EnhanceModel != "gemini-3.5-flash-lite" {
+		t.Fatalf("model %q", cfg.Dictate.EnhanceModel)
+	}
+}
+
+func TestDictateEnhanceParses(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "pi-couch")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	toml := "[dictate]\naddr = \"127.0.0.1:8100\"\nenhance = true\nenhance_model = \"gemini-2.5-flash\"\nenhance_prompt = \"custom.md\"\n"
+	if err := os.WriteFile(filepath.Join(sub, "config.toml"), []byte(toml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Dictate.Enhance {
+		t.Fatal("enhance not parsed")
+	}
+	if cfg.Dictate.EnhanceModel != "gemini-2.5-flash" {
+		t.Fatalf("model %q", cfg.Dictate.EnhanceModel)
+	}
+	if cfg.Dictate.EnhancePrompt != "custom.md" {
+		t.Fatalf("prompt %q", cfg.Dictate.EnhancePrompt)
+	}
+}
+
+func TestDictatePromptPathDefaultsToConfigDir(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(dir, "pi-couch", "dictate-prompt.md")
+	if cfg.Dictate.EnhancePrompt != want {
+		t.Fatalf("prompt %q, want %q", cfg.Dictate.EnhancePrompt, want)
+	}
+}
+
 func TestTokenDefaultsEnforced(t *testing.T) {
 	cfg := Defaults()
 	if !cfg.EnforceToken {
@@ -270,5 +319,26 @@ func TestLoadEnvTokenWins(t *testing.T) {
 	}
 	if cfg.AccessToken != "from-env" {
 		t.Fatalf("env must win, got %q", cfg.AccessToken)
+	}
+}
+
+// A partial [dictate] table must not zero the nested defaults: the
+// decoder fills fields, it never starts from zero values.
+func TestDictatePartialTableKeepsModelDefault(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "pi-couch")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "config.toml"), []byte("[dictate]\naddr = \"127.0.0.1:8100\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Dictate.Addr != "127.0.0.1:8100" || cfg.Dictate.EnhanceModel != "gemini-3.5-flash-lite" {
+		t.Fatalf("partial table lost defaults: %+v", cfg.Dictate)
 	}
 }

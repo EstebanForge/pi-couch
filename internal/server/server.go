@@ -40,36 +40,37 @@ const heartbeat = 30 * time.Second
 const changesPoll = 3 * time.Second
 
 type app struct {
-	logger        *slog.Logger
-	idx           *pi.Index
-	drv           driver.Driver // active multiplexer driver (hc or rex)
-	driverName    string        // "hc" or "rex"
-	watcher       *pi.Watcher   // nil: heartbeat-only updates
-	st            *store.Store
-	pusher        *push.Sender
-	vapidPublic   string
-	allowedOrigin string // config origin; the public https origin served through tailscale
-	accessToken   string // shared secret gating /api and /stream; empty means open
-	uploadDir     string // config uploads_dir; where POST /api/upload lands
-	artifactsDir  string // config artifacts_dir; where the artifact extension stores declared artifact bytes
-	dictateAddr   string // config dictate.addr; speech-to-text sidecar, empty disables dictation
-	home          string // server home; the client tildifies paths against it
-	awaiting      *awaitingDetector
-	bridgeMu      sync.Mutex
-	bridge        map[string]bridgeEntry // session path -> open pi dialog (bridge extension)
-	askMu         sync.Mutex
-	askPends      map[string]*askPending // rpiv tool call id -> pending phone answer (ADR-0009)
-	rewindMu      sync.Mutex
-	rewindPends   map[string]*rewindPending // session key -> pending rewind awaiting the bridge verdict (ADR-0010)
-	answered      *dialogMemos              // per-dialog answer claims; dedupes double taps
-	dialogMu      sync.Mutex
-	dialogLatch   map[string]*dialogWire // last good wire parse per session; a flaked tick must not drop the card's body
-	models        *modelsCache           // pi catalog: memory, state file, then pi
-	memory        *memoryProbe           // agent memory server health
-	wakeMu        sync.Mutex
-	wakeSubs      map[chan struct{}]struct{} // per-stream wake channels; a dialog changed
-	quotas        *quotas.Service            // provider quotas & limits tracker
-	systemMetrics systemMetricsSampler       // host CPU and RAM samples for the quotas screen
+	logger         *slog.Logger
+	idx            *pi.Index
+	drv            driver.Driver // active multiplexer driver (hc or rex)
+	driverName     string        // "hc" or "rex"
+	watcher        *pi.Watcher   // nil: heartbeat-only updates
+	st             *store.Store
+	pusher         *push.Sender
+	vapidPublic    string
+	allowedOrigin  string           // config origin; the public https origin served through tailscale
+	accessToken    string           // shared secret gating /api and /stream; empty means open
+	uploadDir      string           // config uploads_dir; where POST /api/upload lands
+	artifactsDir   string           // config artifacts_dir; where the artifact extension stores declared artifact bytes
+	dictateAddr    string           // config dictate.addr; speech-to-text sidecar, empty disables dictation
+	dictateEnhance *dictateEnhancer // Gemini text cleanup for sidecar transcripts; nil disables (ADR-0019)
+	home           string           // server home; the client tildifies paths against it
+	awaiting       *awaitingDetector
+	bridgeMu       sync.Mutex
+	bridge         map[string]bridgeEntry // session path -> open pi dialog (bridge extension)
+	askMu          sync.Mutex
+	askPends       map[string]*askPending // rpiv tool call id -> pending phone answer (ADR-0009)
+	rewindMu       sync.Mutex
+	rewindPends    map[string]*rewindPending // session key -> pending rewind awaiting the bridge verdict (ADR-0010)
+	answered       *dialogMemos              // per-dialog answer claims; dedupes double taps
+	dialogMu       sync.Mutex
+	dialogLatch    map[string]*dialogWire // last good wire parse per session; a flaked tick must not drop the card's body
+	models         *modelsCache           // pi catalog: memory, state file, then pi
+	memory         *memoryProbe           // agent memory server health
+	wakeMu         sync.Mutex
+	wakeSubs       map[chan struct{}]struct{} // per-stream wake channels; a dialog changed
+	quotas         *quotas.Service            // provider quotas & limits tracker
+	systemMetrics  systemMetricsSampler       // host CPU and RAM samples for the quotas screen
 }
 
 // Run wires the HTTP surface around the active multiplexer driver
@@ -78,6 +79,14 @@ type app struct {
 func Run(ctx context.Context, logger *slog.Logger, cfg *config.Config, idx *pi.Index, drv driver.Driver, w *pi.Watcher, st *store.Store, pusher *push.Sender) error {
 	home, _ := os.UserHomeDir()
 	a := &app{logger: logger, idx: idx, drv: drv, driverName: cmp.Or(cfg.Driver, "hc"), watcher: w, st: st, pusher: pusher, allowedOrigin: cfg.Origin, accessToken: cfg.AccessToken, uploadDir: cfg.UploadsDir, artifactsDir: cfg.ArtifactsDir, dictateAddr: cfg.Dictate.Addr, home: home, answered: newDialogMemos(), models: newModelsCache(filepath.Join(st.Dir(), "models.json")), memory: newMemoryProbe(cfg.MemoryURL, cfg.MemorySecret), dialogLatch: map[string]*dialogWire{}, quotas: quotas.NewService(), systemMetrics: newSystemMetricsSampler()}
+	if cfg.Dictate.Addr != "" && cfg.Dictate.Enhance {
+		enh, err := newDictateEnhancer(cfg.Dictate.EnhanceModel, cfg.Dictate.EnhancePrompt, os.Getenv("GEMINI_API_KEY"))
+		if err != nil {
+			logger.Warn("dictate enhance disabled", "reason", err)
+		} else {
+			a.dictateEnhance = enh
+		}
+	}
 	if drv != nil {
 		// The driver's labeled terminals are the detector's agent source:
 		// one events subscription feeds the status quad and the dialog

@@ -2,8 +2,15 @@ package server
 
 import (
 	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
@@ -16,6 +23,113 @@ const dictateMaxBytes = 20 << 20
 // clip ceiling, so the relay must outwait the worst 10-minute case.
 var dictateClient = &http.Client{Timeout: 900 * time.Second}
 
+// Gemini text cleanup is a single small request; 20s outwaits any
+// flash-tier response and keeps the phone's transcribing wait bounded.
+var dictateEnhanceClient = &http.Client{Timeout: 20 * time.Second}
+
+//go:embed dictate-prompt-template.md
+var dictatePromptTemplate []byte
+
+// dictateEnhancer polishes Parakeet transcripts through one Gemini text
+// call (ADR-0019): only transcript text leaves the machine, never
+// audio. Any failure falls back to the raw transcript upstream.
+type dictateEnhancer struct {
+	client *http.Client
+	base   string
+	model  string
+	prompt string
+	key    string
+}
+
+// newDictateEnhancer loads (and on first use writes) the prompt file.
+// An existing file is never touched: it may be user-customized. Errors
+// disable enhancement at boot, they never break dictation.
+func newDictateEnhancer(model, promptPath, key string) (*dictateEnhancer, error) {
+	if key == "" {
+		return nil, errors.New("GEMINI_API_KEY not set")
+	}
+	if model == "" {
+		return nil, errors.New("enhance_model empty")
+	}
+	raw, err := os.ReadFile(promptPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		raw = dictatePromptTemplate
+		// Disk write is best effort: an unwritable dir still leaves the
+		// template active in memory.
+		_ = os.WriteFile(promptPath, dictatePromptTemplate, 0o644)
+	} else if err != nil {
+		return nil, fmt.Errorf("read %s: %w", promptPath, err)
+	}
+	if strings.TrimSpace(string(raw)) == "" {
+		return nil, errors.New("prompt file blank")
+	}
+	return &dictateEnhancer{
+		client: dictateEnhanceClient,
+		base:   "https://generativelanguage.googleapis.com/v1beta",
+		model:  model,
+		prompt: string(raw),
+		key:    key,
+	}, nil
+}
+
+// polish sends one text cleanup call. thinkingLevel MINIMAL is the
+// floor on 3.x models: thinkingBudget 0 is rejected with 400 by
+// gemini-3.5-flash-lite and no OFF level exists.
+func (e *dictateEnhancer) polish(ctx context.Context, text string) (string, error) {
+	payload, err := json.Marshal(map[string]any{
+		"systemInstruction": map[string]any{"parts": []any{map[string]any{"text": e.prompt}}},
+		"contents":          []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": text}}}},
+		"generationConfig": map[string]any{
+			"temperature":    0,
+			"thinkingConfig": map[string]any{"thinkingLevel": "MINIMAL"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.base+"/models/"+e.model+":generateContent", bytes.NewReader(payload))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", e.key)
+	resp, err := e.client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("gemini status %d", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return "", err
+	}
+	if len(out.Candidates) == 0 {
+		return "", errors.New("gemini returned no candidates")
+	}
+	var b strings.Builder
+	for _, part := range out.Candidates[0].Content.Parts {
+		b.WriteString(part.Text)
+	}
+	if strings.TrimSpace(b.String()) == "" {
+		return "", errors.New("gemini returned empty text")
+	}
+	return b.String(), nil
+}
+
 // apiDictateGet is the composer's probe: 200 means the mic may render,
 // 404 (disabled) means it must not.
 func (a *app) apiDictateGet(w http.ResponseWriter, r *http.Request) {
@@ -26,9 +140,10 @@ func (a *app) apiDictateGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": true})
 }
 
-// apiDictatePost relays a 16 kHz mono WAV body to the sidecar and passes
-// its status and body through untouched, so the client sees the same
-// contract the sidecar defines.
+// apiDictatePost relays a 16 kHz mono WAV body to the sidecar and
+// passes its status and body through, so the client sees the same
+// contract the sidecar defines. A successful transcript additionally
+// runs through the enhancer when one is configured (ADR-0019).
 func (a *app) apiDictatePost(w http.ResponseWriter, r *http.Request) {
 	if a.dictateAddr == "" {
 		http.NotFound(w, r)
@@ -62,7 +177,32 @@ func (a *app) apiDictatePost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "dictation backend error", http.StatusBadGateway)
 		return
 	}
+	// Enhancement rides only the success path: the sidecar's error
+	// statuses and bodies stay untouched for the client to interpret.
+	if a.dictateEnhance != nil && resp.StatusCode == http.StatusOK {
+		out = a.maybePolish(r.Context(), out)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.StatusCode)
 	w.Write(out)
+}
+
+// maybePolish swaps the sidecar transcript for the Gemini cleanup when
+// enhancement is on. Tolerant by design: a parse miss, blank text or
+// any Gemini failure passes the raw body through, so dictation never
+// breaks on the enhancer.
+func (a *app) maybePolish(ctx context.Context, body []byte) []byte {
+	var out struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(body, &out) != nil || strings.TrimSpace(out.Text) == "" {
+		return body
+	}
+	text, err := a.dictateEnhance.polish(ctx, out.Text)
+	if err != nil {
+		a.logger.Warn("dictate enhance fallback", "err", err)
+		return body
+	}
+	b, _ := json.Marshal(map[string]string{"text": text})
+	return b
 }

@@ -74,6 +74,16 @@ type Config struct {
 type DictateConfig struct {
 	// HTTP address of the sidecar, e.g. 127.0.0.1:8100. Empty = disabled.
 	Addr string `toml:"addr"`
+	// Polish Parakeet transcripts through a Gemini text-cleanup call
+	// (ADR-0019): only transcript text is sent, never audio. Requires
+	// GEMINI_API_KEY in the environment; off otherwise.
+	Enhance bool `toml:"enhance"`
+	// Gemini model for the cleanup call. Defaults to the cheapest
+	// flash-lite tier.
+	EnhanceModel string `toml:"enhance_model"`
+	// Markdown prompt sent as the systemInstruction. Empty = the
+	// dictate-prompt.md file sitting next to config.toml.
+	EnhancePrompt string `toml:"enhance_prompt"`
 }
 
 // Defaults returns the config used when the file is absent or a key is
@@ -88,6 +98,7 @@ func Defaults() Config {
 		Driver:       "hc",
 
 		ArtifactRetentionDays: 30,
+		Dictate:               DictateConfig{EnhanceModel: "gemini-3.5-flash-lite"},
 	}
 }
 
@@ -118,6 +129,7 @@ func Load() (Config, error) {
 		if cfg.SessionsDir == "" {
 			cfg.SessionsDir = defaultSessions()
 		}
+		cfg.Dictate.EnhancePrompt = dictatePromptDefault(path, cfg.Dictate.EnhancePrompt)
 		cfg.ArtifactsDir = cmp.Or(os.Getenv("PICOUCH_ARTIFACTS_DIR"), cfg.ArtifactsDir, defaultArtifacts())
 		cfg.AccessToken = cmp.Or(os.Getenv("PICOUCH_ACCESS_TOKEN"), cfg.AccessToken)
 		if err := validateDriver(path, cfg.Driver); err != nil {
@@ -134,6 +146,7 @@ func Load() (Config, error) {
 	if cfg.SessionsDir == "" {
 		cfg.SessionsDir = defaultSessions()
 	}
+	cfg.Dictate.EnhancePrompt = dictatePromptDefault(path, cfg.Dictate.EnhancePrompt)
 	cfg.ArtifactsDir = cmp.Or(os.Getenv("PICOUCH_ARTIFACTS_DIR"), cfg.ArtifactsDir, defaultArtifacts())
 	cfg.AccessToken = cmp.Or(os.Getenv("PICOUCH_ACCESS_TOKEN"), cfg.AccessToken)
 	if err := validateDriver(path, cfg.Driver); err != nil {
@@ -169,4 +182,13 @@ func defaultArtifacts() string {
 		return ""
 	}
 	return filepath.Join(home, ".local", "state", "pi-couch", "artifacts")
+}
+
+// dictatePromptDefault resolves the prompt file next to config.toml so a
+// custom config dir carries its own prompt copy.
+func dictatePromptDefault(configPath, explicit string) string {
+	if explicit != "" {
+		return explicit
+	}
+	return filepath.Join(filepath.Dir(configPath), "dictate-prompt.md")
 }

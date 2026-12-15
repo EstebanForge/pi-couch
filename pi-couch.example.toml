@@ -96,3 +96,15 @@ identity_socket = ""
 [dictate]
 #   addr = "127.0.0.1:8100"
 addr = ""
+
+# Transcript polish (ADR-0019): after the sidecar transcribes, the server
+# sends the transcript TEXT (never audio) to Gemini for one cleanup pass
+# (filler words, misheard words, punctuation). Off by default; needs
+# GEMINI_API_KEY in ~/.config/pi-couch/env. Without the key enhancement
+# stays off at boot (one log line) and dictation returns raw text.
+enhance = false
+#   enhance_model = "gemini-3.5-flash-lite"
+# Markdown prompt sent to Gemini as the system instruction. Empty uses
+# dictate-prompt.md next to this file, auto-created from the embedded
+# template on first enable; an existing file is never overwritten.
+enhance_prompt = ""
