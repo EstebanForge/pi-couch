@@ -10,7 +10,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { Segmented, SegmentedButton, Toast } from "konsta/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type SessionsPatch, sendKeys, sendPaste } from "../api";
+import { sendKeys, sendPaste } from "../api";
 import { ESC_SETTLE_MS } from "../chat/quick-keys";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { useSessions } from "../state/sessions";
@@ -62,8 +62,6 @@ export default function TerminalScreen({ sessionKey }: { sessionKey: string }) {
 	// file, so the status must come from applied patch state.
 	const badges = useSessions((s) => s.badges);
 	const sessions = useSessions((s) => s.sessions);
-	const applySessions = useSessions((s) => s.apply);
-	const loadSessions = useSessions((s) => s.load);
 	const sessionMeta = sessions.find((x) => x.key === sessionKey);
 	const status = sessionMeta ? (badges[sessionMeta.path] ?? "") : "";
 	const [draft, setDraft] = useState("");
@@ -266,25 +264,6 @@ export default function TerminalScreen({ sessionKey }: { sessionKey: string }) {
 		run();
 		return () => stream?.close();
 	}, [sessionKey, dims]);
-
-	// Driver status rides the sessions stream through the shared store;
-	// frames are patches, so apply them instead of parsing snapshots.
-	useEffect(() => {
-		void loadSessions().catch(() => {});
-		const stream = connectStream(`/api/stream/sessions`, {
-			events: ["reset"],
-			onEvent: (_name, data) => {
-				let patch: SessionsPatch;
-				try {
-					patch = JSON.parse(data) as SessionsPatch;
-				} catch {
-					return;
-				}
-				applySessions(patch);
-			},
-		});
-		return () => stream.close();
-	}, [applySessions, loadSessions]);
 
 	const back = () => history.back();
 

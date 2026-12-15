@@ -1,6 +1,6 @@
 import { Fab } from "konsta/react";
 import { useEffect, useRef, useState } from "react";
-import type { SessionMeta, SessionsPatch } from "../api";
+import type { SessionMeta } from "../api";
 import { getHome } from "../api";
 import {
 	FaBell,
@@ -24,7 +24,6 @@ import { navigate, useSheetBack } from "../nav";
 import { type PushState, pushState, togglePush } from "../push";
 import { splitDriven, useSessions } from "../state/sessions";
 import { isWaiting, STATUS_DOT } from "../status";
-import { connectStream } from "../stream";
 
 const LIST_WINDOW = 10;
 const WINDOW_STEP = 10;
@@ -32,7 +31,7 @@ const SEARCH_WINDOW = 50;
 const SEARCH_DEBOUNCE_MS = 300;
 
 export default function HomeList() {
-	const { sessions, total, badges, driven, awaiting, status, error, load, apply } = useSessions();
+	const { sessions, total, badges, driven, awaiting, status, error, load } = useSessions();
 	const [query, setQuery] = useState("");
 	const [home, setHome] = useState("");
 	const [limit, setLimit] = useState(LIST_WINDOW);
@@ -109,17 +108,6 @@ export default function HomeList() {
 		);
 		return () => clearTimeout(t);
 	}, [needle, load]);
-
-	// Live updates: the sessions stream resets on every connect and on
-	// change; delta frames merge into the store.
-	useEffect(() => {
-		const stream = connectStream("/api/stream/sessions", {
-			onEvent: (name, data) => {
-				if (name === "reset") apply(JSON.parse(data) as SessionsPatch);
-			},
-		});
-		return () => stream.close();
-	}, [apply]);
 
 	// Priority split: driven sessions (the core-driven agents) float
 	// above the recency window, once each. Search is a flat list over

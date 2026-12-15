@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { getSessions, type SessionMeta, type SessionsPatch, type SessionsSnapshot } from "../api";
+import { connectStream } from "../stream";
 
 type Status = "idle" | "loading" | "ok" | "error";
 
@@ -101,3 +102,31 @@ export const useSessions = create<SessionsState>((set) => ({
 			status: "ok" as Status,
 		})),
 }));
+
+// One SSE connection feeds the whole SPA: the store applies every
+// frame (the sessions stream only ever sends reset-named events, a
+// full re-baseline on connect and deltas after), so screens read state
+// and never own a socket. connectSessions is idempotent and returns
+// the disposer; App holds it for the SPA's lifetime.
+let conn: ReturnType<typeof connectStream> | null = null;
+
+export function connectSessions(): () => void {
+	if (conn) return closeSessions;
+	conn = connectStream("/api/stream/sessions", {
+		onEvent: (_name, data) => {
+			let patch: SessionsPatch;
+			try {
+				patch = JSON.parse(data) as SessionsPatch;
+			} catch {
+				return;
+			}
+			useSessions.getState().apply(patch);
+		},
+	});
+	return closeSessions;
+}
+
+export function closeSessions(): void {
+	conn?.close();
+	conn = null;
+}

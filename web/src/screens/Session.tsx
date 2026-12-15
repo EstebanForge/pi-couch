@@ -9,7 +9,6 @@ import {
 	getTranscriptPage,
 	resumeSession,
 	rewindLast,
-	type SessionsPatch,
 	type StreamItem,
 	sendPrompt,
 	stopSession,
@@ -875,16 +874,6 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 		}, 60);
 		return () => clearTimeout(t);
 	}, [hadItems]);
-
-	// The sessions store feeds the title; without this stream a /name
-	// rename only reaches the chat after some other screen reconnects.
-	const applySessions = useSessions((s) => s.apply);
-	useEffect(() => {
-		const stream = connectStream("/api/stream/sessions", {
-			onEvent: (_name, data) => applySessions(JSON.parse(data) as SessionsPatch),
-		});
-		return () => stream.close();
-	}, [applySessions]);
 
 	const meta = useSessions((s) => s.sessions.find((x) => x.key === sessionKey));
 	const drivenInfo = useSessions((s) => (meta ? s.driven[meta.path] : undefined));
