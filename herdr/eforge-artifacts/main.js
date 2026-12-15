@@ -85,12 +85,14 @@ export default class Artifacts extends View {
     });
   }
 
-  /** Opens a workdir file: html leaves for the browser (the panel has no web renderer; rendering
-   *  it here would need file-editor's snapshot helper), everything else shows in the panel. */
+  /** Opens a workdir file: html renders through the desktop's chromium like file-editor previews
+   *  pages, markdown and text files show as text, png/jpg fit the panel; the rare rest (binary,
+   *  svg) leaves for the browser through the content door. */
   openFs(group, row, cx) {
-    // Only formats GPUI's image element decodes stay in the panel; the rest leave for the browser.
+    const textKind = row.kind === "markdown" ||
+      (row.kind === "file" && /\.(txt|csv|tsv|json|log|ya?ml|toml|ini|conf|xml|sh|py|js|ts|go|rs|css|sql)$/i.test(row.path));
     const panelImage = row.kind === "images" && /\.(png|jpe?g)$/i.test(row.path);
-    if (row.kind === "html" || !panelImage) {
+    if (!textKind && !panelImage && row.kind !== "html") {
       this.act(cx, "Opening in your browser", async () => { await A.openFsPage(group, row.path); });
       return;
     }
@@ -99,7 +101,8 @@ export default class Artifacts extends View {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        if (row.kind === "images") {
+        if (row.kind === "html") this.fsBody = { page: await A.stageHtmlPage(group, row.path) };
+        else if (row.kind === "images") {
           this.fsBody = { image: await A.stageImage(group, row.path) };
           this.fsImgSize = await A.imgSize(this.fsBody.image);
         }
@@ -152,6 +155,12 @@ export default class Artifacts extends View {
       const scale = Math.min((this.size.width - 24) / size.width, (this.size.height - 90) / size.height, 1.5);
       body = div().flex_1().min_h(0).flex().items_center().justify_center().overflow_hidden()
         .child(image(this.fsBody.image).w(Math.max(1, size.width * scale)).h(Math.max(1, size.height * scale)));
+    } else if (this.fsBody.page) {
+      // The rendered page reads at its own width and scrolls, the way file-editor shows html.
+      const p = this.fsBody.page;
+      const width = Math.min(1080, Math.max(20, this.size.width - 26));
+      body = div().flex_1().min_h(0).overflow_y_scrollbar().px(10).py(10)
+        .child(image(p.asset).w(width).h(Math.max(1, (width * p.height) / p.width)));
     } else if (v.kind === "markdown") {
       body = div().flex_1().min_h(0).overflow_y_scrollbar().px(16).py(14)
         .child(TextView.markdown(`fs-md-${v.path}`, this.fsBody.text).raw_html(false).selectable(true).text_size(13));

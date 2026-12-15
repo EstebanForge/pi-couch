@@ -6,7 +6,7 @@
 // them through the app's exec API pinned to the machine named in config.json. The review server
 // is a systemd --user unit there, so nothing here ever spawns one. install renders config.json
 // (machine, bin) into the app home; no machine detail lives in code.
-import { appHome, exec, readTextFile } from "herdr";
+import { appHome, exec, home, readTextFile } from "herdr";
 import { mkdir } from "fs/promises";
 
 export const BIN = "herdr-artifact";
@@ -147,9 +147,30 @@ export async function stageImage(group, rel) {
   return local.slice(appHome().length + 1);
 }
 
+/** Renders a workdir html file the way file-editor previews one: the file is staged locally and the
+ *  desktop's own chromium screenshots it through the vendored helper, so what the panel shows is the
+ *  rendered page. The staged folder also carries the png, so the caller can clean it up by dir. */
+export async function stageHtmlPage(group, rel) {
+  const { machine } = await loadConfig();
+  const abs = `${group.cwd}/${FS_DIR}/${rel}`;
+  const dir = `${appHome()}/data/eforge-artifacts-fs/html_${Date.now()}`;
+  await mkdir(dir, { recursive: true });
+  const copy = machine
+    ? ["-c", 'hc exec --on "$1" -- dd "if=$2" bs=1048576 > "$3" 2>/dev/null', "fs-copy", machine, abs, `${dir}/source.html`]
+    : ["-c", 'dd "if=$1" bs=1048576 > "$2" 2>/dev/null', "fs-copy", abs, `${dir}/source.html`];
+  const r = await exec("sh", copy, { timeout: 30000 });
+  const got = r.code === 0 && Number((await exec("wc", ["-c", `${dir}/source.html`], { timeout: 5000 })).stdout.trim().split(/\s/)[0]);
+  if (!got) throw new CliError("Could not copy the file here.");
+  const helper = `${appHome()}/mods/eforge-artifacts/html-preview.py`;
+  const shot = await exec("python3", [helper, "snapshot", group.cwd, machine ?? "", `${dir}/source.html`, dir, home()], { timeout: 35000 });
+  if (shot.code !== 0) throw new CliError((shot.stderr || "could not render the page").trim());
+  const { width, height } = JSON.parse(shot.stdout);
+  return { asset: `${dir}/page.png`.slice(appHome().length + 1), width, height };
+}
+
 /** Opens a workdir html file in the browser through the content door. The review server answering
  *  on the review port is the check that the serve unit and the forward are up at all. */
-export async function openFsPage(group, rel, deps) {
+export async function openFsPage(group, rel, deps = {}) {
   const url = fsUrl(group.url, rel);
   const { run = exec, get = fetch, platform = "macos" } = deps;
   if (!(await serving(get))) {
