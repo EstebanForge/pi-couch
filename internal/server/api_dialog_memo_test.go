@@ -97,8 +97,11 @@ func TestDialogAnswerMemoReleasesOnSendFailure(t *testing.T) {
 func TestDialogAnswerMemoAllowsRePresentedDialog(t *testing.T) {
 	a, sessPath := hcDialogApp(t)
 	clock := func() time.Time { return time.Now() }
-	a.answered = dialog.NewMemos(func() time.Time { return clock() })
 	confirm := confirmPaint("Allow?")
+	// The claims store carries the mutable clock, so the module must
+	// be (re)attached after the swap to see it.
+	a.answered = dialog.NewMemos(func() time.Time { return clock() })
+	a.attachDialogModule(a.logger)
 	drv, f := startHCFake(t, sessPath, confirm, confirm, confirm, confirm, confirm)
 	wireHC(a, drv)
 	waitForHC(t, func() bool {

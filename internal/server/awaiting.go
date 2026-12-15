@@ -29,95 +29,9 @@ type paneSource interface {
 }
 
 var (
-	// Hint bars pair two key hints on one line, joined by a middle dot
-	// or bullet: "Enter to select · Ctrl+S to set as default ·
-	// Escape/Ctrl+C to cancel".
-	hintBarRe = regexp.MustCompile(`(?i)(enter|esc(ape)?|ctrl\+[a-z])[^.·•\n]{0,40}[·•][^.·\n]{0,60}(enter|esc(ape)?|ctrl\+[a-z])`)
-	// pi's follow-up queue panel carries its own hint bar ("alt+enter
-	// add follow-up · enter send next …") while pi keeps working - it
-	// is a queue, not a parked dialog, so it must never read as
-	// waiting.
-	followUpPanelRe = regexp.MustCompile(`(?i)add follow-up|follow-ups \(\d+\)`)
-	// pi's own dialog hints are space-separated, with no middle dot, so
-	// hintBarRe never matches them (measured on pi 1.2, same strings
-	// herdr-web-ui pins in prompt.ts). The select/confirm menu reads
-	// "↑↓ navigate  enter select  escape/ctrl+c cancel"; the input line
-	// reads "enter submit  escape/ctrl+c cancel".
-	piMenuHintRe  = regexp.MustCompile(`(?i)\x{2191}\x{2193}\s+navigate\s+enter\s+select\s+escape/ctrl\+c\s+cancel`)
-	piInputHintRe = regexp.MustCompile(`(?i)enter\s+submit\s+escape/ctrl\+c\s+cancel`)
-	// The questionnaire hint families, mirrored from internal/dialog's
-	// parser: the detector only needs their presence as a cheap cue.
-	piAskHintRe      = regexp.MustCompile(`(?i)enter to select\s*[·•]\s*↑/↓ to navigate(\s*[·•]\s*(space to toggle|n to add (?:a )?notes?|tab to switch questions))*\s*[·•]\s*esc to cancel`)
-	piAskInputHintRe = regexp.MustCompile(`(?i)enter to select\s*[·•]\s*↑/↓ to navigate(\s*[·•]\s*space to toggle)?\s*[·•]\s*esc to cancel.*shift\+enter for newline`)
-	// The extension editor paints a lone "ctrl+g external editor" hint.
-	externalEditorRe = regexp.MustCompile(`(?i)external editor`)
-	// SelectList renders its position as a standalone "(n/m)" line.
-	selectCounterRe = regexp.MustCompile(`(?m)^\s{2,}\(\d+/\d+\)\s*$`)
 	// ANSI styling around the chrome; strip before matching.
 	ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[a-zA-Z]|\x1b\\][^\x07]*\x07")
 )
-
-// piHintAtEnd matches pi's hint discipline (their hintAtEnd): the hint
-// must sit at the END of the pane text, with at most a few lines of
-// pi's own footer (folder, context meter) below it. A dialog already
-// answered leaves its hint far above later content, which is what an
-// unanchored match would wrongly keep offering.
-func piHintAtEnd(plain string) bool {
-	lines := strings.Split(plain, "\n")
-	// Trim trailing empties first, so blank padding cannot push the hint
-	// out of the window.
-	end := len(lines)
-	for end > 0 && strings.TrimSpace(lines[end-1]) == "" {
-		end--
-	}
-	lines = lines[:end]
-	// The hint may sit a few rows above the bottom (pi paints its footer
-	// under every dialog), and a phone-width pane can wrap it, so test
-	// growing joins of the trailing lines.
-	const window = 6
-	start := end - window
-	if start < 0 {
-		start = 0
-	}
-	for i := start; i < end; i++ {
-		joined := strings.Join(lines[i:], " ")
-		if piMenuHintRe.MatchString(joined) || piInputHintRe.MatchString(joined) ||
-			piAskHintRe.MatchString(joined) || piAskInputHintRe.MatchString(joined) {
-			return true
-		}
-	}
-	return false
-}
-
-// dialogOpen reports whether a pane's recent text carries dialog
-// chrome. A cue, not a gate: a rare prose false positive only costs a
-// harmless pill.
-func dialogOpen(text string) bool {
-	if text == "" {
-		return false
-	}
-	plain := ansiRe.ReplaceAllString(text, "")
-	if followUpPanelRe.MatchString(plain) {
-		return false
-	}
-	// A hint bar is pane furniture: pi always paints it at the bottom,
-	// just above the status footer. Matching it anywhere would flag
-	// transcript text that merely quotes one.
-	var tail []string
-	for _, l := range strings.Split(plain, "\n") {
-		if strings.TrimSpace(l) == "" {
-			continue
-		}
-		tail = append(tail, l)
-		if len(tail) > 4 {
-			tail = tail[1:]
-		}
-	}
-	return hintBarRe.MatchString(strings.Join(tail, "\n")) ||
-		piHintAtEnd(plain) ||
-		externalEditorRe.MatchString(plain) ||
-		selectCounterRe.MatchString(plain)
-}
 
 // paneState is one agent's dialog awareness: the pill cue, the
 // follow-up queue pi paints while working, and, when the chrome parses
@@ -131,17 +45,6 @@ type paneState struct {
 // parseMenu's job moved to dialog.Parse (internal/dialog), which reads
 // every pi hint family - the plain select menu, the rpiv questionnaire,
 // the editor overlay and the input line - off the same screen.
-
-// aimSteps is the down-key count from the cursor row to the target.
-// pi's SelectList wraps, and only downward travel is verified before
-// the enter below, so the walk is always downward even when up would
-// be shorter.
-func aimSteps(cursor, target, n int) int {
-	if n <= 0 {
-		return 0
-	}
-	return (target - cursor + n) % n
-}
 
 // awaitingDetector keeps a path-keyed map of agents whose pane shows
 // dialog chrome. Every agent with a pane is read: the model picker and
@@ -206,11 +109,11 @@ func (d *awaitingDetector) tick(ctx context.Context) {
 		var st paneState
 		if pr.Text != "" {
 			plain := ansiRe.ReplaceAllString(pr.Text, "")
-			// One cue set, shared with dialogOpen: the follow-up queue
+			// One cue set, shared with dialog.Open: the follow-up queue
 			// panel and the trailing-window anchoring live there, and a
 			// forked copy here already regressed once (the detector read a
 			// queued session as waiting for input).
-			st.awaiting = dialogOpen(plain)
+			st.awaiting = dialog.Open(plain)
 			st.queue = parseFollowUpQueue(plain)
 			st.dialog = dialog.Parse(pr.Text)
 			if st.dialog != nil {

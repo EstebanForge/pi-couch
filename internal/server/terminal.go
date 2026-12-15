@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/EstebanForge/pi-couch/internal/dialog"
 	"github.com/EstebanForge/pi-couch/internal/driver"
 )
 
@@ -91,7 +92,7 @@ func (a *app) terminalInput(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "empty input", http.StatusBadRequest)
 		return
 	}
-	if hasControls(in.Text) {
+	if dialog.HasControls(in.Text) {
 		// User text is hostile: ESC or ctrl-c pasted into the pty would
 		// drive pi's TUI (dialogs cancel, lines kill). Newlines and
 		// tabs are the paste case; everything below 0x20 else refuses.
@@ -131,21 +132,6 @@ func (a *app) terminalInput(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// hasControls reports text carrying C0 control bytes other than the
-// paste-safe newline and tab: anything else would drive pi's TUI
-// rather than fill a buffer.
-func hasControls(s string) bool {
-	for _, r := range s {
-		if r < 0x20 && r != '\n' && r != '\t' {
-			return true
-		}
-		if r == 0x7f {
-			return true
-		}
-	}
-	return false
 }
 
 // streamTerminalAttach fans a driver attach out as delta SSE frames:
