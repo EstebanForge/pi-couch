@@ -52,7 +52,7 @@
     <string>127.0.0.1:7614:127.0.0.1:7614</string>
     <string>-L</string>
     <string>127.0.0.1:7615:127.0.0.1:7615</string>
-    <string>tunneless</string>
+    <string>zenless</string>
   </array>
   <key>RunAtLoad</key>
   <true/>

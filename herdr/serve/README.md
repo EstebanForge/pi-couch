@@ -11,7 +11,7 @@ two halves that make that page work from the window machine:
   systemctl --user enable --now herdr-artifact-serve`.
 - `xyz.actitud.herdr-artifact-forward.plist`: the launchd agent on the
   window machine (ATTD-ZenX) that forwards the pinned ports over ssh
-  (`tunneless` alias). Install by hand:
+  (`zenless` alias). Install by hand:
   `cp <plist> ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u)
   ~/Library/LaunchAgents/xyz.actitud.herdr-artifact-forward.plist`.
 
