@@ -22,6 +22,7 @@ import { short, thousand, tildify } from "../fmt";
 import { hapticLongPress } from "../haptics";
 import { navigate, useSheetBack } from "../nav";
 import { type PushState, pushState, togglePush } from "../push";
+import { isUnread, loadSeen, markSeen, type SeenState } from "../seen";
 import { splitDriven, useSessions } from "../state/sessions";
 import { isWaiting, STATUS_DOT } from "../status";
 
@@ -133,6 +134,8 @@ export default function HomeList() {
 		setQuickSheet(true);
 	};
 
+	// One load per mount; markSeen persists through the card's open.
+	const [seen] = useState<SeenState>(() => loadSeen());
 	const card = (s: SessionMeta, index = 0) => {
 		const st = badges[s.path] ?? "unknown";
 		const title = short(s.name || s.cwd.split("/").filter(Boolean).pop() || s.key, 60);
@@ -145,6 +148,10 @@ export default function HomeList() {
 				index={index}
 				home={home}
 				title={title}
+				unread={isUnread(seen, s.path, Date.parse(s.mtime))}
+				// Now, not the list's mtime: a write that landed while the
+				// list sat open was not seen either.
+				onOpened={() => markSeen(seen, s.path, Date.now())}
 				onPreview={() => setPreview({ key: s.key, title })}
 			/>
 		);
@@ -406,6 +413,8 @@ function SessionCard({
 	index = 0,
 	home,
 	title,
+	unread,
+	onOpened,
 	onPreview,
 }: {
 	s: SessionMeta;
@@ -415,6 +424,8 @@ function SessionCard({
 	index?: number;
 	home: string;
 	title: string;
+	unread: boolean;
+	onOpened: () => void;
 	onPreview: () => void;
 }) {
 	const ref = useRef<HTMLButtonElement>(null);
@@ -423,7 +434,10 @@ function SessionCard({
 		hapticLongPress();
 		onPreview();
 	});
-	const open = () => navigate(`/sessions/${encodeURIComponent(s.key)}`, { dir: "fwd" });
+	const open = () => {
+		onOpened();
+		navigate(`/sessions/${encodeURIComponent(s.key)}`, { dir: "fwd" });
+	};
 
 	// Cap staggering to top rows so fast scrolls or long windows don't lag
 	const delay = Math.min(index * 25, 250);
@@ -473,6 +487,11 @@ function SessionCard({
 					</span>
 				)}
 			</span>
+			{unread && (
+				<span className="h-2 w-2 shrink-0 self-center rounded-full bg-primary">
+					<span className="sr-only">unread</span>
+				</span>
+			)}
 		</button>
 	);
 }

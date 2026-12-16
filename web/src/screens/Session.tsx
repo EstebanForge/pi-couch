@@ -46,6 +46,7 @@ import { hapticLongPress } from "../haptics";
 import { navigate, useSheetBack } from "../nav";
 import { prefKey, readPref, writePref } from "../prefs";
 import { rewindErrorCopy, rewindOffer } from "../rewind";
+import { loadSeen, markSeen } from "../seen";
 import { TOOLS, toolEnabled } from "../session-tools";
 import { useSessions } from "../state/sessions";
 import {
@@ -876,6 +877,19 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 	}, [hadItems]);
 
 	const meta = useSessions((s) => s.sessions.find((x) => x.key === sessionKey));
+	// Leaving the session marks it seen to now: changes that landed
+	// while it was open were watched live, so the list must not show
+	// a dot for them. The ref keeps the unmount cleanup off the
+	// exhaustive-deps hook.
+	const seenPath = useRef<string | null>(null);
+	seenPath.current = meta?.path ?? null;
+	useEffect(
+		() => () => {
+			const path = seenPath.current;
+			if (path) markSeen(loadSeen(), path, Date.now());
+		},
+		[],
+	);
 	const drivenInfo = useSessions((s) => (meta ? s.driven[meta.path] : undefined));
 	const undriven = !!meta && !drivenInfo;
 	// A resume is in flight: the composer greys out and the bar spins
