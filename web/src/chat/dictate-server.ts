@@ -8,11 +8,36 @@
 // server stop() means "finish the clip and transcribe it". The caller
 // shows a transcribing state between stop and the final callback.
 import { audioWav, mergeChunks, resampleTo16k } from "./audio-encode";
+import { dictateLog, resetDictateLog } from "./dictate-log";
 
 // Batch clip ceiling: 10 minutes. The recorded clip resamples to 16 kHz
 // mono s16 on the client, so a full-cap WAV is ~19 MB — just under the
 // relay's 20 MB dictateMaxBytes.
 const MAX_SECONDS = 600;
+
+// The platform can strand the pipeline silently: a pending resume on a
+// lost gesture, a context suspended by an interruption mid-session.
+// These deadlines turn every dead state into a visible error that
+// carries the cause.
+const START_TIMEOUT_MS = 6000;
+const FIRST_FRAME_TIMEOUT_MS = 5000;
+const FRAME_RETRY_MS = 2000;
+
+export function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		const t = setTimeout(() => reject(new Error(`${label} stuck ${ms}ms`)), ms);
+		p.then(
+			(v) => {
+				clearTimeout(t);
+				resolve(v);
+			},
+			(e) => {
+				clearTimeout(t);
+				reject(e instanceof Error ? e : new Error(String(e)));
+			},
+		);
+	});
+}
 
 export type ServerDictationProbe = { enabled: boolean; enhance: boolean };
 
@@ -101,17 +126,27 @@ export async function startServerDictation(cb: {
 	// Before the first await: inside the tap gesture, so the context is
 	// allowed to run on iOS where post-await activation may lapse.
 	playCue("up");
+	resetDictateLog();
+	dictateLog("start");
 	let stream: MediaStream;
 	try {
-		stream = await navigator.mediaDevices.getUserMedia({
-			audio: { channelCount: 1, echoCancellation: true },
-		});
+		stream = await withTimeout(
+			navigator.mediaDevices.getUserMedia({
+				audio: { channelCount: 1, echoCancellation: true },
+			}),
+			START_TIMEOUT_MS,
+			"microphone",
+		);
 	} catch (e) {
+		dictateLog("gum failed", e instanceof DOMException ? e.name : String(e));
 		cb.onError(`microphone unavailable (${e instanceof DOMException ? e.name : "error"})`);
 		return null;
 	}
+	dictateLog("gum ok", `${stream.getAudioTracks().length} track(s)`);
 
 	const ctx = new AudioContext();
+	dictateLog("ctx created", ctx.state);
+	ctx.onstatechange = () => dictateLog("ctx state", ctx.state);
 	const rate = ctx.sampleRate;
 	let worklet: AudioWorkletNode | null = null;
 	const chunks: Float32Array[] = [];
@@ -121,12 +156,23 @@ export async function startServerDictation(cb: {
 		// Android WebView refuses module scripts on data:/blob: URLs
 		// ("Failed to load worklet module script"), so the processor is
 		// served as a real same-origin file from web/public/.
-		await ctx.audioWorklet.addModule("/pcm-worklet.js");
-		await ctx.resume();
+		await withTimeout(
+			ctx.audioWorklet.addModule("/pcm-worklet.js"),
+			START_TIMEOUT_MS,
+			"worklet module",
+		);
+		await withTimeout(ctx.resume(), START_TIMEOUT_MS, "context resume");
+		dictateLog("ctx running", ctx.state);
 		const src = ctx.createMediaStreamSource(stream);
 		worklet = new AudioWorkletNode(ctx, "pcm-tap");
 		worklet.port.onmessage = (e) => {
 			const d = e.data as Float32Array;
+			if (!gotFrame) {
+				gotFrame = true;
+				dictateLog("first frame");
+				clearTimeout(frameWatch);
+				clearTimeout(frameRetry);
+			}
 			chunks.push(d);
 			// Rolling RMS for the live mic strip: batches of ~2400 frames
 			// are one emit per ~50ms at device sample rate.
@@ -144,6 +190,7 @@ export async function startServerDictation(cb: {
 		// never writes its outputs, so this pipe emits silence, not echo.
 		worklet.connect(ctx.destination);
 	} catch (e) {
+		dictateLog("start failed", e instanceof Error ? e.message : String(e));
 		void ctx.close();
 		for (const t of stream.getTracks()) t.stop();
 		cb.onError(`audio pipeline failed (${e instanceof Error ? e.message.slice(0, 60) : "error"})`);
@@ -151,6 +198,31 @@ export async function startServerDictation(cb: {
 	}
 
 	let alive = true;
+	let gotFrame = false;
+	let silentDeath = false;
+	// A rec session that never captures a frame means the platform
+	// suspended the context after start (interruption, audio focus
+	// loss). One gesture-less resume retry, then fail with the cause
+	// instead of sitting silent forever.
+	const describe = () => {
+		const track = stream.getAudioTracks()[0];
+		return `ctx ${ctx.state}, track ${track ? track.readyState : "none"}`;
+	};
+	const frameWatch = setTimeout(() => {
+		dictateLog("no frames", describe());
+		void ctx.resume().then(
+			() => dictateLog("resume retry ok", ctx.state),
+			(e) => dictateLog("resume retry failed", String(e)),
+		);
+		frameRetry = setTimeout(() => {
+			if (alive && !gotFrame) {
+				silentDeath = true;
+				dictateLog("capture silent", describe());
+				void dictation?.stop();
+			}
+		}, FRAME_RETRY_MS);
+	}, FIRST_FRAME_TIMEOUT_MS);
+	let frameRetry: ReturnType<typeof setTimeout>;
 	const cap = setTimeout(() => {
 		void dictation?.stop();
 	}, MAX_SECONDS * 1000);
@@ -161,13 +233,25 @@ export async function startServerDictation(cb: {
 			alive = false;
 			playCue("down");
 			clearTimeout(cap);
-			worklet?.port.close();
-			worklet?.disconnect();
-			for (const t of stream.getTracks()) t.stop();
+			clearTimeout(frameWatch);
+			clearTimeout(frameRetry);
+			dictateLog("stop", `${chunks.length} chunks`);
+			try {
+				worklet?.port.close();
+				worklet?.disconnect();
+				for (const t of stream.getTracks()) t.stop();
+			} catch (e) {
+				dictateLog("teardown failed", String(e));
+			}
 			const native = chunks.map((c) => c);
-			await ctx.close();
+			try {
+				await ctx.close();
+				dictateLog("ctx closed");
+			} catch (e) {
+				dictateLog("ctx close failed", String(e));
+			}
 			if (native.length === 0) {
-				cb.onError("no audio captured");
+				cb.onError(silentDeath ? `capture silent (${describe()})` : "no audio captured");
 				return;
 			}
 			try {

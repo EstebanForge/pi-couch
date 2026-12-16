@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { polishTranscript, probeServerDictation } from "./dictate-server";
+import { polishTranscript, probeServerDictation, withTimeout } from "./dictate-server";
 
 // Plain-object fetch stubs, matching the house pattern in bridge.test.ts.
 function fetchOk(status: number, body: unknown) {
@@ -37,6 +37,35 @@ describe("server dictation probe", () => {
 		);
 		await expect(probeServerDictation()).resolves.toEqual({ enabled: false, enhance: false });
 	});
+});
+
+describe("withTimeout", () => {
+	it("resolves with the inner value before the deadline", async () => {
+		vi.useFakeTimers();
+		const p = withTimeout(Promise.resolve("ok"), 1000, "step");
+		await vi.advanceTimersByTimeAsync(999);
+		await expect(p).resolves.toBe("ok");
+	});
+
+	it("rejects with the inner error before the deadline", async () => {
+		vi.useFakeTimers();
+		const p = withTimeout(Promise.reject(new Error("boom")), 1000, "step");
+		const assertion = expect(p).rejects.toThrow("boom");
+		await vi.advanceTimersByTimeAsync(10);
+		await assertion;
+	});
+
+	it("rejects with the labeled error at the deadline", async () => {
+		vi.useFakeTimers();
+		let settle: (v: string) => void = () => {};
+		const p = withTimeout(new Promise<string>((r) => (settle = r)), 1000, "context resume");
+		const assertion = expect(p).rejects.toThrow("context resume stuck 1000ms");
+		await vi.advanceTimersByTimeAsync(1000);
+		await assertion;
+		settle("late");
+	});
+
+	afterEach(() => vi.useRealTimers());
 });
 
 describe("polishTranscript", () => {

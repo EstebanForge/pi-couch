@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Dictation, dictationSupported, startDictation } from "./dictate";
+import { dictateLog } from "./dictate-log";
 import { probeServerDictation, startServerDictation } from "./dictate-server";
+
+// A session wedged in busy (start or stop that never settled) locks
+// the composer: the toggle guard ignores every tap. The cap force
+// resets so the mic recovers without a reload.
+const BUSY_CAP_MS = 20000;
 
 // Shared dictation engine state for any prompt box: the server sidecar
 // (Parakeet) when its endpoint answers, browser/native recognizers
@@ -39,6 +45,25 @@ export function useDictation(opts: {
 			void a?.stop();
 		};
 	}, []);
+
+	const onFailRef = useRef(opts.onFail);
+	useEffect(() => {
+		onFailRef.current = opts.onFail;
+	});
+
+	useEffect(() => {
+		if (state !== "busy") return;
+		// Keyed on state only: a streaming session re-renders constantly
+		// and would otherwise reset this timer on every render.
+		const t = setTimeout(() => {
+			dictateLog("busy cap fired");
+			active.current = null;
+			session.current++;
+			setState("off");
+			onFailRef.current("dictation stuck; force reset");
+		}, BUSY_CAP_MS);
+		return () => clearTimeout(t);
+	}, [state]);
 
 	const fail = useCallback(
 		(reason: string) => {
