@@ -87,14 +87,16 @@ export function DirBrowser({
 				className="min-h-[40px] rounded-2xl border border-base-content/10 bg-base-300/60 px-3.5 text-[15px] outline-none transition-all placeholder:text-muted/60 focus:border-primary/60 focus:shadow-[0_0_0_2px_rgba(64,157,212,0.18)]"
 			/>
 
-			<div className="flex max-h-48 min-h-24 flex-col gap-1 overflow-y-auto rounded-2xl border border-base-content/10 bg-base-300 p-1.5 shadow-surface-sm">
-				{dirs.map((d) => (
+			<div className="flex max-h-48 min-h-24 flex-col overflow-y-auto rounded-2xl border border-base-content/10 bg-base-300 shadow-surface-sm">
+				{dirs.map((d, i) => (
 					<button
 						key={d.path}
 						type="button"
 						disabled={disabled}
 						onClick={() => load(d.path)}
-						className="press-scale block w-full shrink-0 truncate rounded-xl px-3 py-2 text-left text-[14px] text-base-content transition-colors active:bg-base-200 hover:bg-base-300/80"
+						className={`block w-full shrink-0 truncate px-3 py-2 text-left text-[14px] text-base-content transition-colors hover:bg-base-200 active:bg-primary/15 ${
+							i % 2 ? "bg-base-200/60" : ""
+						}`}
 					>
 						{d.name}
 					</button>
