@@ -564,9 +564,11 @@ html body .k-sheet {
 	background: var(--color-base-200);
 }
 
-/* Glass header / navigation blur */
+/* Glass header / navigation blur. Mixes the base-100 surface the
+   headers sit on; the old base-300 mix rendered darker than both
+   neighbors and read as a shadow band over the header. */
 .header-glass {
-	background: color-mix(in srgb, var(--color-base-300) 86%, transparent);
+	background: color-mix(in srgb, var(--color-base-100) 86%, transparent);
 	backdrop-filter: blur(16px);
 	-webkit-backdrop-filter: blur(16px);
 }
