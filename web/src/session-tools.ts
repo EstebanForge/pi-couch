@@ -5,7 +5,7 @@
 import type { ComponentType } from "react";
 import { FaCodeCompare, FaFolder, FaTerminal } from "./components/fa";
 
-export type ToolId = "changes" | "files" | "terminal" | "search" | "stop" | "close";
+export type ToolId = "changes" | "files" | "terminal" | "search" | "compact" | "stop" | "close";
 
 export type Tool = {
 	id: ToolId;
@@ -43,6 +43,14 @@ export const TOOLS: Tool[] = [
 		icon: FaTerminal,
 	},
 	{ id: "search", label: "Search", placement: "overflow" },
+	// pi runs /compact as an editor command; queued mid-turn it lands
+	// after the current work, so gate to settled statuses.
+	{
+		id: "compact",
+		label: "Compact context",
+		placement: "overflow",
+		enabled: (s) => s === "done" || s === "idle",
+	},
 	// Ctrl-C on an idle pi prompt can exit pi, so stop is working/blocked only.
 	{
 		id: "stop",

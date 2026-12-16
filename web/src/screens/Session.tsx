@@ -1189,6 +1189,13 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 		if (!r.ok) setNotice("Rename failed.");
 	};
 
+	// pi executes /compact as an editor command like /name; the status
+	// stream shows the compaction working turn while it runs.
+	const runCompact = async () => {
+		const r = await sendPrompt(sessionKey, "/compact");
+		setNotice(r.ok ? "Compacting context\u2026" : "Compact failed.");
+	};
+
 	const runClose = async () => {
 		setOverflow(false);
 		setConfirmClose(false);
@@ -1424,6 +1431,7 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 				)}
 
 				<Composer
+					queueLen={state.queue.length}
 					replyPills={replyPills}
 					onReplyPill={(pill) => setPrefill({ text: pill, nonce: Date.now() })}
 					sessionKey={sessionKey}
@@ -1551,6 +1559,7 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 										setOverflow(false);
 										if (t.id === "search") setQuery(query === null ? "" : null);
 										else if (t.id === "stop") void runStop();
+										else if (t.id === "compact") void runCompact();
 										else if (t.id === "close") setConfirmClose(true);
 										else if (t.href) navigate(t.href(sessionKey), { dir: "side" });
 									}}

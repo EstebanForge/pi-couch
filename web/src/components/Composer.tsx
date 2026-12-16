@@ -93,6 +93,8 @@ export const Composer = memo(function Composer(props: {
 	 * so a tap can never clobber a draft. */
 	replyPills?: string[];
 	onReplyPill?: (pill: string) => void;
+	/** Rows pi has queued for the turn's end (the follow-ups panel). */
+	queueLen?: number;
 }) {
 	const { sessionKey, status } = props;
 	const draftStoreKey = prefKey(`draft.${sessionKey}`);
@@ -549,6 +551,8 @@ export const Composer = memo(function Composer(props: {
 				? `${Math.round(ctxWindow / 1_000)}K`
 				: "";
 
+	const queueLen = props.queueLen ?? 0;
+
 	// localStorage reads are main-thread IPC on Android WebView; read
 	// once per mount. Quick-key settings changes land on next visit.
 	const quickKeys = useMemo(
@@ -577,7 +581,7 @@ export const Composer = memo(function Composer(props: {
 							const enabled =
 								k.action.kind === "queue"
 									? runQueueEnabled(status, hasText)
-									: k.enabled(status, hasText);
+									: k.enabled(status, hasText, { queueLen });
 							return (
 								<button
 									key={k.id}
