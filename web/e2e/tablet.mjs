@@ -150,7 +150,10 @@ test("tablet slideshow steps through a multi-image artifact", async () => {
 	await open("/sessions/demo");
 	await page.waitFor("document.querySelector('textarea')", "session composer");
 	await ensurePanelOpen();
-	await eventually(async () => (await panelProbe()).listHasShots, "artifact list shows Fixture shots");
+	await eventually(
+		async () => (await panelProbe()).listHasShots,
+		"artifact list shows Fixture shots",
+	);
 	await page.tapText("Fixture shots", "button", false);
 	await page.waitFor(
 		"document.body.innerText.includes('1 / 2') && document.querySelector('img[alt^=\"Fixture shots\"]')",
@@ -181,7 +184,10 @@ test("tablet zooms an artifact image in the lightbox", async () => {
 	await open("/sessions/demo");
 	await page.waitFor("document.querySelector('textarea')", "session composer");
 	await ensurePanelOpen();
-	await eventually(async () => (await panelProbe()).listHasShots, "artifact list shows Fixture shots");
+	await eventually(
+		async () => (await panelProbe()).listHasShots,
+		"artifact list shows Fixture shots",
+	);
 	await page.tapText("Fixture shots", "button", false);
 	await page.waitFor(
 		"document.querySelector('img[alt^=\"Fixture shots\"]')",
