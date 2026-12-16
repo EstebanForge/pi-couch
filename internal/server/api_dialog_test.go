@@ -104,6 +104,13 @@ func TestDialogAnswerValidation(t *testing.T) {
 	if code, _ := answer("/api/sessions/s1/dialog/answer", `{`); code != http.StatusBadRequest {
 		t.Errorf("bad json: code=%d, want 400", code)
 	}
+	// A big dialog body rides back as text on a plain confirm: the
+	// editor-kind card serves pi's whole draft un-capped, so the cap
+	// must clear it, not 400 it.
+	big := `{"id":"x","answer":"yes","text":"` + strings.Repeat("x", 10_000) + `"}`
+	if code, body := answer("/api/sessions/s1/dialog/answer", big); code != http.StatusConflict || body["error"] != "changed" {
+		t.Errorf("big text: code=%d body=%v, want 409 changed", code, body)
+	}
 	if code, _ := answer("/api/sessions/s1/dialog/answer", `{"id":"x","answer":""}`); code != http.StatusBadRequest {
 		t.Errorf("empty answer: code=%d, want 400", code)
 	}

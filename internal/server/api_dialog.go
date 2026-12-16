@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -31,8 +32,15 @@ func (a *app) apiDialogAnswer(w http.ResponseWriter, r *http.Request) {
 			"dur_ms", time.Since(start).Milliseconds(),
 			"req_id", req.ID, "answer", req.Answer, "session", key)
 	}()
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || req.Answer == "" {
+	// 64KB, the repo-wide reader cap: an editor-kind dialog serves
+	// pi's whole draft as the card body and a plain confirm echoes it
+	// back as text, so the old 4KB cap rejected big commit messages
+	// before the answer pipeline ever ran.
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil || req.Answer == "" {
 		status = http.StatusBadRequest
+		if errors.As(err, new(*http.MaxBytesError)) {
+			cause = "body too large"
+		}
 		writeJSON(w, status, map[string]string{"error": "bad request"})
 		return
 	}
