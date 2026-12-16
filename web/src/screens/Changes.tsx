@@ -77,6 +77,7 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 	const [commits, setCommits] = useState<Commit[] | null>(null);
 	const [logLoading, setLogLoading] = useState(false);
 	const [tray, setTray] = useState<PendingComment[]>(() => loadTray(sessionKey));
+	const [scope, setScope] = useState<"all" | "session">("all");
 	const [sheet, setSheet] = useState<{
 		file: string;
 		line: number;
@@ -88,6 +89,7 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 	const [toast, setToast] = useState("");
 	const toastTimer = useRef(0);
 
+	const refreshSeq = useRef(0);
 	const say = useCallback((msg: string) => {
 		setToast(msg);
 		window.clearTimeout(toastTimer.current);
@@ -96,8 +98,11 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 
 	const refresh = useCallback(
 		(file: string | null) => {
-			void getChanges(sessionKey, picked ?? undefined)
+			const seq = ++refreshSeq.current;
+			void getChanges(sessionKey, picked ?? undefined, scope === "session" ? "session" : undefined)
 				.then((l) => {
+					// A slow answer from an older toggle must not win.
+					if (seq !== refreshSeq.current) return;
 					setList(l);
 					setError("");
 				})
@@ -117,7 +122,7 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 					.catch(() => setDiff(null));
 			}
 		},
-		[sessionKey, picked],
+		[sessionKey, picked, scope],
 	);
 
 	const scan = useCallback(
@@ -293,6 +298,24 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 						</div>
 					</div>
 				)}
+				{!openFile && view === "changes" && activeRepo && (
+					<div className="mt-2 flex justify-end">
+						<div className="flex rounded-full bg-base-300/60 p-0.5 text-[12px] font-semibold">
+							{(["all", "session"] as const).map((s) => (
+								<button
+									key={s}
+									type="button"
+									onClick={() => setScope(s)}
+									className={`rounded-full px-3 py-1 ${
+										scope === s ? "bg-base-100 text-base-content" : "text-muted"
+									}`}
+								>
+									{s === "all" ? "All files" : "This session"}
+								</button>
+							))}
+						</div>
+					</div>
+				)}
 				{!openFile && view === "changes" && (
 					<ul className="mt-2 flex flex-col gap-2">
 						{(list?.files ?? []).map((f) => (
@@ -315,7 +338,11 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 							</li>
 						))}
 						{list?.repo && list.files.length === 0 && (
-							<p className="mt-6 px-1 text-sm text-muted">Working tree is clean.</p>
+							<p className="mt-6 px-1 text-sm text-muted">
+								{list.scope === "session"
+									? "No files touched by this session. Shell-made edits and rewound work are not tracked."
+									: "Working tree is clean."}
+							</p>
 						)}
 					</ul>
 				)}

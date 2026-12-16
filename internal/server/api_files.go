@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/http"
 	"path"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/EstebanForge/pi-couch/internal/browse"
@@ -41,9 +43,12 @@ func wireFiles(files []git.FileChange) []changeFile {
 // apiChanges is the JSON twin of the templ changes page: no file query
 // lists the working tree, ?file= returns that file's diff text. A
 // picked repo rides ?repo= (plan R3); without it the cwd's toplevel
-// rules.
+// rules. ?scope=session filters the list to the files the session's
+// edit and write tool calls named; shell-made changes are invisible
+// to that filter.
 func (a *app) apiChanges(w http.ResponseWriter, r *http.Request) {
-	repo, ok := a.sessionRepo(w, r, r.PathValue("key"))
+	key := r.PathValue("key")
+	repo, ok := a.sessionRepo(w, r, key)
 	if !ok {
 		return
 	}
@@ -82,7 +87,53 @@ func (a *app) apiChanges(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "gitfail"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"repo": true, "branch": branch, "repoPath": repo, "files": wireFiles(files)})
+	scope := ""
+	if r.URL.Query().Get("scope") == "session" {
+		scope = "session"
+		files = sessionTouched(a, key, repo, files)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"repo": true, "branch": branch, "repoPath": repo, "scope": scope, "files": wireFiles(files)})
+}
+
+// sessionTouched keeps the status entries the session's edit and write
+// tool calls named. Tool paths are relative to the session workdir or
+// absolute: each resolves against the workdir, must land inside the
+// repo, and then compares exactly with the repo-relative status path.
+func sessionTouched(a *app, key, repo string, files []git.FileChange) []git.FileChange {
+	meta, ok := a.idx.Meta(key)
+	if !ok {
+		return nil
+	}
+	touched, err := a.idx.TouchedPaths(key)
+	if err != nil {
+		return nil
+	}
+	base, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		return nil
+	}
+	cwd, err := filepath.EvalSymlinks(meta.Cwd)
+	if err != nil {
+		cwd = meta.Cwd
+	}
+	rels := make(map[string]bool, len(touched))
+	for _, p := range touched {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(cwd, p)
+		}
+		rel, err := filepath.Rel(base, p)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		rels[rel] = true
+	}
+	out := make([]git.FileChange, 0, len(files))
+	for _, f := range files {
+		if rels[f.Path] {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // apiStreamChanges pushes hash-gated reset events with the file list

@@ -325,14 +325,29 @@ export type ChangeFile = {
 	label: string;
 };
 
-export type ChangesList = { repo: boolean; branch: string; repoPath?: string; files: ChangeFile[] };
+export type ChangesList = {
+	repo: boolean;
+	branch: string;
+	repoPath?: string;
+	// "session" echoes the ?scope=session filter; absent means the whole
+	// working tree.
+	scope?: string;
+	files: ChangeFile[];
+};
 export type ChangesDiff = { file: string; diff: string; truncated: boolean };
 export type RepoHit = { path: string; rel: string; name: string; branch: string };
 export type Commit = { hash: string; short: string; author: string; time: number; subject: string };
 
-export async function getChanges(key: string, repo?: string): Promise<ChangesList> {
-	const q = repo ? `?repo=${encodeURIComponent(repo)}` : "";
-	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/changes${q}`);
+export async function getChanges(
+	key: string,
+	repo?: string,
+	scope?: "session",
+): Promise<ChangesList> {
+	const p = new URLSearchParams();
+	if (repo) p.set("repo", repo);
+	if (scope) p.set("scope", scope);
+	const q = p.toString();
+	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/changes${q ? `?${q}` : ""}`);
 	if (!res.ok) throw new Error(`changes ${res.status}`);
 	return (await res.json()) as ChangesList;
 }

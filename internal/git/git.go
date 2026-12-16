@@ -95,7 +95,12 @@ func Branch(ctx context.Context, repo string) string {
 // NUL-terminated: one "XY PATH" field per entry, renames add the old
 // path as a second field.
 func Status(ctx context.Context, repo string) ([]FileChange, error) {
-	out, err := run(ctx, repo, "status", "--porcelain=v1", "-z")
+	// --untracked-files=all lists new files individually instead of
+	// collapsing a fresh directory to "dir/", so the per-file list and
+	// the session scope filter see files in new directories. New files
+	// still open nowhere (no diff exists yet). An untracked, unignored
+	// tree (node_modules before .gitignore) grows this list per file.
+	out, err := run(ctx, repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")
 	if err != nil {
 		return nil, err
 	}
