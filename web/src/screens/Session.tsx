@@ -6,7 +6,9 @@ import {
 	closeSession,
 	getArtifacts,
 	getItemText,
+	getPeers,
 	getTranscriptPage,
+	type PeerSession,
 	resumeSession,
 	rewindLast,
 	type StreamItem,
@@ -899,6 +901,40 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 	// exhaustive-deps hook.
 	const seenPath = useRef<string | null>(null);
 	seenPath.current = meta?.path ?? null;
+
+	// Other sessions sharing this repo, inside the soft lease window.
+	// Read-only coordination: the bar only informs. A failed poll keeps
+	// the last list instead of flickering the bar off; hidden tabs skip
+	// the tick and refetch on return.
+	const [peers, setPeers] = useState<PeerSession[]>([]);
+	const [peerTotal, setPeerTotal] = useState(0);
+	const [peersOpen, setPeersOpen] = useState(false);
+	useEffect(() => {
+		let alive = true;
+		const pull = () => {
+			if (document.hidden) return;
+			void getPeers(sessionKey)
+				.then((r) => {
+					if (!alive) return;
+					setPeers(r.peers);
+					setPeerTotal(r.total);
+				})
+				.catch(() => {
+					// keep the last good list
+				});
+		};
+		pull();
+		const iv = window.setInterval(pull, 60_000);
+		const onVisible = () => {
+			if (!document.hidden) pull();
+		};
+		document.addEventListener("visibilitychange", onVisible);
+		return () => {
+			alive = false;
+			window.clearInterval(iv);
+			document.removeEventListener("visibilitychange", onVisible);
+		};
+	}, [sessionKey]);
 	useEffect(
 		() => () => {
 			const path = seenPath.current;
@@ -1271,6 +1307,20 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 						<FaGaugeHigh size={20} />
 					</button>
 				</header>
+				{peers.length > 0 && (
+					<button
+						type="button"
+						onClick={() => setPeersOpen(true)}
+						className="flex w-full items-center gap-2 border-b border-base-content/6 bg-base-200/50 px-2.5 py-1.5 text-left text-[12px] text-muted backdrop-blur-sm active:bg-base-300/40"
+					>
+						<span>
+							{peerTotal} other agent{peerTotal > 1 ? "s" : ""} in this repo
+						</span>
+						{peers.some((p) => p.shared.length > 0) && (
+							<span className="ml-auto font-medium text-warning">same files touched</span>
+						)}
+					</button>
+				)}
 				{/* tool strip */}
 				<div
 					className="flex gap-1.5 overflow-x-auto border-b border-base-content/6 bg-base-200/50 px-2.5 py-1.5 backdrop-blur-sm"
@@ -1627,6 +1677,70 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 					</div>
 				)}
 			</Dialog>
+
+			{/* peers drop from the top like the rename editor */}
+			<button
+				type="button"
+				aria-label="Close peers"
+				className={`fixed inset-0 z-40 bg-black/50 transition-opacity duration-200 ${
+					peersOpen ? "opacity-100" : "pointer-events-none opacity-0"
+				}`}
+				onClick={() => setPeersOpen(false)}
+			/>
+			<div
+				className={`fixed inset-x-0 top-0 z-50 transition-transform duration-200 ease-out ${
+					peersOpen ? "translate-y-0" : "-translate-y-full"
+				}`}
+			>
+				<div
+					className="rounded-b-[2rem] border-b border-base-content/10 bg-base-200/95 p-4 shadow-[0_12px_40px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
+					style={{ paddingTop: "calc(var(--safe-top, 0px) + 0.75rem)" }}
+				>
+					<div className="mb-3 flex items-center justify-between px-1">
+						<span className="text-[12px] font-bold uppercase tracking-wider text-muted">
+							Other agents in this repo
+						</span>
+						<button
+							type="button"
+							onClick={() => setPeersOpen(false)}
+							aria-label="Close"
+							className="press-scale flex size-8 items-center justify-center rounded-full bg-base-300/80 text-muted active:text-base-content"
+						>
+							<FaXmark size={14} />
+						</button>
+					</div>
+					<ul className="flex flex-col gap-2">
+						{peerTotal > peers.length && (
+							<li className="px-1 text-[12px] text-muted">and {peerTotal - peers.length} more</li>
+						)}
+						{peers.map((p) => (
+							<li key={p.key} className="rounded-2xl bg-base-300/40 px-3.5 py-2.5">
+								<div className="flex items-center gap-2">
+									<span
+										className={`size-2 shrink-0 rounded-full ${STATUS_DOT[p.status] ?? "bg-muted"}`}
+									/>
+									<span className="min-w-0 flex-1 truncate text-[14px] font-medium">
+										{p.name || p.key}
+									</span>
+									<span className="shrink-0 text-[11px] text-muted">{p.status || "unknown"}</span>
+								</div>
+								{p.files.length > 0 && (
+									<div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[11px] leading-4 text-muted">
+										{p.files.map((f) => (
+											<span
+												key={f}
+												className={p.shared.includes(f) ? "font-semibold text-warning" : ""}
+											>
+												{f}
+											</span>
+										))}
+									</div>
+								)}
+							</li>
+						))}
+					</ul>
+				</div>
+			</div>
 
 			{/* rename drops from the top, where the title lives */}
 			<button

@@ -255,6 +255,8 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /api/stream/transcript/{key}", a.apiStreamTranscript)
 	mux.HandleFunc("GET /api/stream/changes/{key}", a.apiStreamChanges)
 	mux.HandleFunc("GET /api/sessions/{key}/changes", a.apiChanges)
+	mux.HandleFunc("GET /api/sessions/{key}/peers", a.apiPeers)
+	mux.HandleFunc("GET /api/sessions/{key}/commits", a.apiCommits)
 	mux.HandleFunc("GET /api/sessions/{key}/repos", a.apiRepos)
 	mux.HandleFunc("GET /api/sessions/{key}/log", a.apiLog)
 	mux.HandleFunc("GET /api/sessions/{key}/items/{seq}", a.apiItem)

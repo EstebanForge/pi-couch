@@ -6,9 +6,10 @@ import (
 	"testing"
 )
 
-// A session's touched paths come from its edit and write tool calls on
-// the active branch: reads, bash and abandoned branches do not count,
-// and a path touched twice lists once.
+// A session's touched paths come from its edit and write tool calls
+// across the session's whole entry tree: rewind moves the branch
+// pointer, the disk keeps the work. Reads and bash do not count, and
+// a path touched twice lists once, first-touch order.
 func TestTouchedPaths(t *testing.T) {
 	dir := t.TempDir()
 	sub := filepath.Join(dir, "proj")
@@ -24,7 +25,8 @@ func TestTouchedPaths(t *testing.T) {
 		`{"type":"message","id":"u1","message":{"role":"user","content":"work"}}` + "\n" +
 		tool("n1", "u1", "edit", `{"path":"web/src/a.ts","edits":[]}`) +
 		tool("n2", "n1", "write", `{"path":"b.go","content":"x"}`) +
-		// abandoned branch: forks from n2, must not count
+		// abandoned branch: rewind moved the pointer, the disk kept the
+		// edit, so it counts
 		tool("x1", "n2", "edit", `{"path":"abandoned.ts","edits":[]}`) +
 		tool("n3", "n2", "read", `{"path":"c.ts"}`) +
 		tool("n4", "n3", "bash", `{"command":"sed -i s/a/b/ c.ts"}`) +
@@ -40,8 +42,8 @@ func TestTouchedPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 || got[0] != "web/src/a.ts" || got[1] != "b.go" {
-		t.Fatalf("touched %q, want [web/src/a.ts b.go]", got)
+	if len(got) != 3 || got[0] != "web/src/a.ts" || got[1] != "b.go" || got[2] != "abandoned.ts" {
+		t.Fatalf("touched %q, want first-touch order", got)
 	}
 }
 

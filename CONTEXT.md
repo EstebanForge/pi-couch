@@ -52,6 +52,10 @@ _Avoid_: peek (that is the Terminal pane view), snippet
 Tap-to-fill suggestions the composer offers when the last assistant text ends in a question that lists options. A pill fills the composer, it never sends.
 _Avoid_: chip, quick reply, suggestion
 
+**Peers**:
+Other Sessions whose Workdir sits in the same Repo and that moved inside the lease window (30 minutes) or still run a live driver. Shown read-only on the Session screen with the files their edit and write calls named; never a lock, never a message.
+_Avoid_: other agents, neighbors, conflicts
+
 **Stop**:
 End a Session's live driver. The Session file survives on disk.
 _Avoid_: kill, close, terminate

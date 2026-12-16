@@ -7,11 +7,13 @@ import (
 )
 
 // TouchedPaths lists the file paths the session's edit and write tool
-// calls named, in first-touch order, deduplicated, on the active
-// branch. Paths are as the tools carried them (relative to the
-// session's workdir or absolute); matching them against a repo's
-// status list is the caller's job. Shell-made changes are invisible
-// by construction: only the edit and write tools carry a path.
+// calls named, in first-touch order, deduplicated, across the
+// session's whole entry tree: rewind moves the branch pointer, the
+// disk keeps the work, so abandoned-branch edits still landed. Paths
+// are as the tools carried them (relative to the session's workdir or
+// absolute); matching them against a repo's status list is the
+// caller's job. Shell-made changes are invisible by construction:
+// only the edit and write tools carry a path.
 func (ix *Index) TouchedPaths(key string) ([]string, error) {
 	meta, ok := ix.Meta(key)
 	if !ok {
@@ -27,7 +29,7 @@ func (ix *Index) TouchedPaths(key string) ([]string, error) {
 	}
 	seen := map[string]bool{}
 	var out []string
-	for _, e := range ActivePath(entries) {
+	for _, e := range entries {
 		if e.Message == nil {
 			continue
 		}

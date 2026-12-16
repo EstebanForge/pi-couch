@@ -3,8 +3,16 @@
 // trayKey format, so drafts survive), Send All through the core.
 import { Sheet, Toast } from "konsta/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChangeFile, ChangesDiff, ChangesList, Commit, PendingComment, RepoHit } from "../api";
-import { getChanges, getDiff, getLog, getRepos, sendAllComments } from "../api";
+import type {
+	ChangeFile,
+	ChangesDiff,
+	ChangesList,
+	Commit,
+	PendingComment,
+	RepoHit,
+	SessionCommit,
+} from "../api";
+import { getChanges, getCommits, getDiff, getLog, getRepos, sendAllComments } from "../api";
 import { parseDiff } from "../changes-diff";
 import { dropPick, loadPick, pickerMode, savePick } from "../changes-repos";
 import { FaXmark } from "../components/fa";
@@ -76,6 +84,9 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 	const [view, setView] = useState<"changes" | "history">("changes");
 	const [commits, setCommits] = useState<Commit[] | null>(null);
 	const [logLoading, setLogLoading] = useState(false);
+	// Commits this session's own tool results reported, for the
+	// history badges.
+	const [sessionCommits, setSessionCommits] = useState<SessionCommit[]>([]);
 	const [tray, setTray] = useState<PendingComment[]>(() => loadTray(sessionKey));
 	const [scope, setScope] = useState<"all" | "session">("all");
 	const [sheet, setSheet] = useState<{
@@ -156,6 +167,14 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 			.catch(() => setCommits([]))
 			.finally(() => setLogLoading(false));
 	}, [view, activeRepo, sessionKey]);
+
+	// Session commits never change per repo: one fetch per history visit.
+	useEffect(() => {
+		if (view !== "history") return;
+		void getCommits(sessionKey)
+			.then(setSessionCommits)
+			.catch(() => setSessionCommits([]));
+	}, [view, sessionKey]);
 
 	const applyPick = (path: string) => {
 		savePick(sessionKey, path);
@@ -354,7 +373,14 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 						)}
 						{(commits ?? []).map((c) => (
 							<li key={c.hash} className="rounded-xl bg-base-200 px-4 py-2.5">
-								<p className="truncate text-[13.5px]">{c.subject}</p>
+								<p className="truncate text-[13.5px]">
+									{c.subject}
+									{sessionCommits.some((sc) => c.hash.startsWith(sc.hash)) && (
+										<span className="ml-1.5 rounded-md bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+											this session
+										</span>
+									)}
+								</p>
 								<p className="mt-0.5 text-[11.5px] text-muted">
 									{c.short} · {c.author} · {relTime(new Date(c.time * 1000).toISOString())}
 								</p>

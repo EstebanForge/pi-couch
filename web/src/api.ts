@@ -338,6 +338,32 @@ export type ChangesDiff = { file: string; diff: string; truncated: boolean };
 export type RepoHit = { path: string; rel: string; name: string; branch: string };
 export type Commit = { hash: string; short: string; author: string; time: number; subject: string };
 
+/** A commit the session's own tool results reported (git's
+ * "[branch hash] subject" line), used to badge the repo's history. */
+export type SessionCommit = { hash: string; branch?: string; subject: string };
+
+export async function getCommits(key: string): Promise<SessionCommit[]> {
+	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/commits`);
+	if (!res.ok) throw new Error(`commits ${res.status}`);
+	const body = (await res.json()) as { commits: SessionCommit[] };
+	return body.commits;
+}
+
+export type PeerSession = {
+	key: string;
+	name: string;
+	status: string;
+	files: string[];
+	/** Repo-relative files both sessions touched: the also-touching signal. */
+	shared: string[];
+};
+
+export async function getPeers(key: string): Promise<{ peers: PeerSession[]; total: number }> {
+	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/peers`);
+	if (!res.ok) throw new Error(`peers ${res.status}`);
+	return (await res.json()) as { peers: PeerSession[]; total: number };
+}
+
 export async function getChanges(
 	key: string,
 	repo?: string,
