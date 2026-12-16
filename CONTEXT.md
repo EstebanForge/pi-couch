@@ -48,6 +48,10 @@ _Avoid_: preview, attach
 The home card's hold-to-preview: a long-press opens a centered glance card with the Session's recent conversation tail and current Status, one frozen fetch. Nothing live behind it.
 _Avoid_: peek (that is the Terminal pane view), snippet
 
+**Reply pills**:
+Tap-to-fill suggestions the composer offers when the last assistant text ends in a question that lists options. A pill fills the composer, it never sends.
+_Avoid_: chip, quick reply, suggestion
+
 **Stop**:
 End a Session's live driver. The Session file survives on disk.
 _Avoid_: kill, close, terminate

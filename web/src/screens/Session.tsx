@@ -19,6 +19,7 @@ import {
 } from "../api";
 import { artifactsBySeq, carriesArtifact } from "../artifacts";
 import { isAskTool, stepsAskClass } from "../askTools";
+import { replyPillsFor } from "../chat/prose-question";
 import { ArtifactPanel } from "../components/ArtifactPanel";
 import { Composer } from "../components/Composer";
 import { DialogActions } from "../components/DialogActions";
@@ -680,6 +681,21 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 	const [rewindTarget, setRewindTarget] = useState<StreamItem | null>(null);
 	const [rewindBusy, setRewindBusy] = useState(false);
 	const [prefill, setPrefill] = useState<{ text: string; nonce: number } | null>(null);
+	// Reply pills for a prose question: the last assistant text ends in
+	// a question and lists options. Idle statuses only; a dialog or a
+	// running turn has its own surfaces. Tapping fills the composer,
+	// it never sends.
+	const replyPills = useMemo(
+		() =>
+			replyPillsFor({
+				status: state.status,
+				items: state.items,
+				pendingCount: state.pending.length,
+				dialog: !!state.dialog,
+				awaiting: !!state.awaiting,
+			}),
+		[state.status, state.items, state.pending, state.dialog, state.awaiting],
+	);
 	const [renameOpen, setRenameOpen] = useState(false);
 	const [renameVal, setRenameVal] = useState("");
 	// Reverse pagination: firstItemIndex drops as older pages prepend so
@@ -1408,6 +1424,8 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 				)}
 
 				<Composer
+					replyPills={replyPills}
+					onReplyPill={(pill) => setPrefill({ text: pill, nonce: Date.now() })}
 					sessionKey={sessionKey}
 					status={state.status}
 					model={state.model}

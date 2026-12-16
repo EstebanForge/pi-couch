@@ -89,6 +89,10 @@ export const Composer = memo(function Composer(props: {
 	/** A rewind refill (ADR-0010): the nonce re-triggers on repeated
 	 * rewinds of identical text; the draft is replaced, not appended. */
 	prefill?: { text: string; nonce: number } | null;
+	/** Reply pills for a prose question; hidden once the box holds text,
+	 * so a tap can never clobber a draft. */
+	replyPills?: string[];
+	onReplyPill?: (pill: string) => void;
 }) {
 	const { sessionKey, status } = props;
 	const draftStoreKey = prefKey(`draft.${sessionKey}`);
@@ -621,6 +625,21 @@ export const Composer = memo(function Composer(props: {
 				>
 					{notice}
 				</button>
+			)}
+
+			{props.replyPills && props.replyPills.length > 0 && text.trim() === "" && (
+				<div className="flex flex-wrap gap-1.5 px-3 pb-1.5">
+					{props.replyPills.map((pill) => (
+						<button
+							key={pill}
+							type="button"
+							onClick={() => props.onReplyPill?.(pill)}
+							className="rounded-full border border-base-content/15 bg-base-200 px-3 py-1.5 text-[13px] text-base-content active:scale-[0.97]"
+						>
+							{pill}
+						</button>
+					))}
+				</div>
 			)}
 
 			{/* composer card */}
