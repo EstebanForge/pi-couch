@@ -15,10 +15,12 @@ import (
 
 // Comment is one submitted line comment.
 type Comment struct {
-	TS   int64  `json:"ts"`
-	File string `json:"file"`
-	Line int    `json:"line"`
-	Body string `json:"body"`
+	TS      int64  `json:"ts"`
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	Body    string `json:"body"`
+	Side    string `json:"side,omitempty"`
+	Snippet string `json:"snippet,omitempty"`
 }
 
 // ErrBadKey rejects session keys that could escape the state dir.

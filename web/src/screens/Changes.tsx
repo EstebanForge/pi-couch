@@ -5,6 +5,7 @@ import { Sheet, Toast } from "konsta/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeFile, ChangesDiff, ChangesList, Commit, PendingComment, RepoHit } from "../api";
 import { getChanges, getDiff, getLog, getRepos, sendAllComments } from "../api";
+import { parseDiff } from "../changes-diff";
 import { dropPick, loadPick, pickerMode, savePick } from "../changes-repos";
 import { FaXmark } from "../components/fa";
 import { ScreenHeader } from "../components/ScreenHeader";
@@ -47,37 +48,16 @@ function saveTray(key: string, cs: PendingComment[]): void {
 	}
 }
 
-type DiffRow = { kind: "meta" | "hunk" | "add" | "del" | "ctx"; text: string; line?: number };
-
-function parseDiff(diff: string): DiffRow[] {
-	const rows: DiffRow[] = [];
-	let b = 0; // line number on the + side
-	for (const raw of diff.split("\n")) {
-		if (raw.startsWith("@@")) {
-			const m = raw.match(/\+(\d+)/);
-			b = m ? Number.parseInt(m[1], 10) : 0;
-			rows.push({ kind: "hunk", text: raw });
-		} else if (raw.startsWith("+")) {
-			rows.push({ kind: "add", text: raw.slice(1), line: b });
-			b++;
-		} else if (raw.startsWith("-")) {
-			rows.push({ kind: "del", text: raw.slice(1) });
-		} else if (raw.startsWith("\\")) {
-			rows.push({ kind: "meta", text: raw }); // no newline marker consumes nothing
-		} else if (
-			raw.startsWith("diff ") ||
-			raw.startsWith("index ") ||
-			raw.startsWith("--- ") ||
-			raw.startsWith("+++ ")
-		) {
-			rows.push({ kind: "meta", text: raw });
-		} else {
-			rows.push({ kind: "ctx", text: raw.replace(/^ /, ""), line: b });
-			b++;
-		}
-	}
-	return rows;
-}
+type CommentSide = "old" | "new";
+const rowAnchor = (r: {
+	line?: number;
+	oldLine?: number;
+}): { line: number; side: CommentSide } | null =>
+	r.line !== undefined
+		? { line: r.line, side: "new" }
+		: r.oldLine !== undefined
+			? { line: r.oldLine, side: "old" }
+			: null;
 
 const LABEL_COLOR: Record<string, string> = {
 	mod: "bg-warning/20 text-warning",
@@ -97,7 +77,12 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 	const [commits, setCommits] = useState<Commit[] | null>(null);
 	const [logLoading, setLogLoading] = useState(false);
 	const [tray, setTray] = useState<PendingComment[]>(() => loadTray(sessionKey));
-	const [sheet, setSheet] = useState<{ file: string; line: number } | null>(null);
+	const [sheet, setSheet] = useState<{
+		file: string;
+		line: number;
+		side: CommentSide;
+		snippet: string;
+	} | null>(null);
 	const [draft, setDraft] = useState("");
 	const [sending, setSending] = useState(false);
 	const [toast, setToast] = useState("");
@@ -210,7 +195,16 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 		if (!sheet) return;
 		const body = draft.trim();
 		if (!body) return;
-		const next = [...tray, { file: sheet.file, line: sheet.line, text: body }];
+		const next = [
+			...tray,
+			{
+				file: sheet.file,
+				line: sheet.line,
+				text: body,
+				side: sheet.side,
+				snippet: sheet.snippet || undefined,
+			},
+		];
 		setTray(next);
 		saveTray(sessionKey, next);
 		setSheet(null);
@@ -387,8 +381,15 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 								key={`${i}:${r.line ?? "x"}`}
 								type="button"
 								onClick={() => {
-									if (r.line === undefined) return;
-									setSheet({ file: openFile, line: r.line });
+									const anchor = rowAnchor(r);
+									if (!anchor) return;
+									const line = r.text.trimEnd();
+									setSheet({
+										file: openFile,
+										line: anchor.line,
+										side: anchor.side,
+										snippet: line.length > 400 ? `${line.slice(0, 399)}…` : line,
+									});
 									setDraft("");
 								}}
 								className={`block w-full text-left font-mono whitespace-pre ${
@@ -401,11 +402,16 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 												: r.kind === "meta"
 													? "px-2 text-muted/60"
 													: "px-2"
-								} ${r.line !== undefined ? "hover:bg-base-300" : "cursor-default"}`}
+								} ${rowAnchor(r) ? "hover:bg-base-300" : "cursor-default"}`}
 							>
 								{r.line !== undefined && (
 									<span className="mr-2 inline-block w-8 shrink-0 select-none text-right text-muted/50">
 										{r.line}
+									</span>
+								)}
+								{r.line === undefined && r.oldLine !== undefined && (
+									<span className="mr-2 inline-block w-8 shrink-0 select-none text-right text-muted/50 line-through">
+										{r.oldLine}
 									</span>
 								)}
 								{r.text}
@@ -431,6 +437,7 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 							<span className="min-w-0 flex-1 truncate">
 								<span className="text-muted">
 									{c.file}:{c.line}
+									{c.side === "old" ? " (before the change)" : ""}
 								</span>{" "}
 								{c.text}
 							</span>
@@ -461,7 +468,11 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 			{/* comment draft sheet */}
 			<Sheet opened={sheet !== null} onBackdropClick={() => setSheet(null)} className="pb-safe-all">
 				<div className="p-4">
-					<p className="pb-2 text-sm text-muted">{sheet ? `${sheet.file}:${sheet.line}` : ""}</p>
+					<p className="pb-2 text-sm text-muted">
+						{sheet
+							? `${sheet.file}:${sheet.line}${sheet.side === "old" ? " (before the change)" : ""}`
+							: ""}
+					</p>
 					<textarea
 						value={draft}
 						onChange={(e) => setDraft(e.target.value)}

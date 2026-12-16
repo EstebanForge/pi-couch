@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -16,12 +15,29 @@ import (
 
 const maxBatchComments = 50
 
+// stripControls removes C0 control bytes (keeping tab and newline) so
+// file content quoted into the prompt cannot carry terminal escape
+// sequences to the pty.
+func stripControls(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 && r != '\t' && r != '\n' {
+			return -1
+		}
+		if r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 // sendAllInput is the island's Send All payload.
 type sendAllInput struct {
 	Comments []struct {
-		File string `json:"file"`
-		Line int    `json:"line"`
-		Text string `json:"text"`
+		File    string `json:"file"`
+		Line    int    `json:"line"`
+		Text    string `json:"text"`
+		Side    string `json:"side"`
+		Snippet string `json:"snippet"`
 	} `json:"comments"`
 }
 
@@ -44,8 +60,7 @@ func (a *app) apiSendAll(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "empty or oversized batch", http.StatusBadRequest)
 		return
 	}
-	var b strings.Builder
-	b.WriteString("Review comments on changes:\n")
+	batch := make([]reviewComment, 0, len(in.Comments))
 	for _, c := range in.Comments {
 		body := strings.TrimSpace(c.Text)
 		file := strings.TrimSpace(c.File)
@@ -53,9 +68,22 @@ func (a *app) apiSendAll(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "comment missing file or text", http.StatusBadRequest)
 			return
 		}
-		fmt.Fprintf(&b, "- %s:%d: %s\n", file, c.Line, body)
+		side := reviewSide(c.Side)
+		if side == "" {
+			side = sideNew
+		}
+		if side != sideNew && side != sideOld {
+			http.Error(w, "comment side must be old or new", http.StatusBadRequest)
+			return
+		}
+		snippet := strings.TrimRight(stripControls(c.Snippet), " \t\r\n")
+		if len([]rune(snippet)) > maxSnippetRunes {
+			http.Error(w, "comment snippet too long", http.StatusBadRequest)
+			return
+		}
+		batch = append(batch, reviewComment{File: file, Line: c.Line, Text: stripControls(body), Side: side, Snippet: snippet})
 	}
-	b.WriteString("Please address these items.")
+	prompt := buildReviewMessage(batch)
 
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
@@ -72,14 +100,14 @@ func (a *app) apiSendAll(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if err := a.drv.Prompt(ctx, target, b.String()); err != nil {
+	if err := a.drv.Prompt(ctx, target, prompt); err != nil {
 		slog.Error("send comments prompt", "err", err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "prompt"})
 		return
 	}
-	sent := make([]store.Comment, len(in.Comments))
-	for i, c := range in.Comments {
-		sent[i] = store.Comment{File: strings.TrimSpace(c.File), Line: c.Line, Body: strings.TrimSpace(c.Text)}
+	sent := make([]store.Comment, len(batch))
+	for i, c := range batch {
+		sent[i] = store.Comment{File: c.File, Line: c.Line, Body: c.Text, Side: string(c.Side), Snippet: c.Snippet}
 	}
 	if err := a.st.Append(meta.Key, sent); err != nil {
 		// The agent got the prompt; record the failure but report success

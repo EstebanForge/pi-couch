@@ -406,7 +406,18 @@ export async function getFileView(key: string, file: string): Promise<FileView> 
 	return (await res.json()) as FileView;
 }
 
-export type PendingComment = { file: string; line: number; text: string };
+export type PendingComment = {
+	file: string;
+	line: number;
+	text: string;
+	// "old" anchors the comment to the file as it was before the change
+	// (a removed line); absent means the new side, also for drafts
+	// stored by older builds.
+	side?: "old" | "new";
+	// The commented line as the diff showed it, so the prompt re-anchors
+	// the comment when line numbers drift before Send All.
+	snippet?: string;
+};
 
 // Send-all posts the JSON twin under /api.
 export async function sendAllComments(
