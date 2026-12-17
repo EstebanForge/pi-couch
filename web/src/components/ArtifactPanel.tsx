@@ -86,6 +86,7 @@ export function ArtifactPanel({
 	onRetry,
 	onClose,
 	focus = null,
+	sheet = false,
 }: {
 	sessionKey: string;
 	/** the session's derived artifacts; null while the first load runs */
@@ -96,9 +97,16 @@ export function ArtifactPanel({
 	onClose: () => void;
 	/** chip taps land here; the panel opens that artifact once */
 	focus?: { seq: number; n: number } | null;
+	/** mounted in the phone sheet: the detail view takes its own history level */
+	sheet?: boolean;
 }) {
 	const [view, setView] = useState<PanelView>({ s: "list" });
 	const [filter, setFilter] = useState<ArtifactFilter>("all");
+
+	// Phone sheet only: without this level the back gesture pops the sheet
+	// marker and jumps straight to the chat. The tablet side panel is not
+	// a history level.
+	useSheetBack(sheet && view.s === "artifact", () => setView({ s: "list" }));
 
 	// A chip tap focuses its artifact exactly once: later refetches or
 	// reopens must not yank the reader back (round-3 review).

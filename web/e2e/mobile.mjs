@@ -694,3 +694,44 @@ test("a tall reply anchors at its start, a short one stays glued", async () => {
 	);
 	assert.ok(reglued <= 12, `bottom follow must resume after re-pin, gap ${reglued}`);
 });
+
+test("artifact detail back returns to the list, then a second back closes the sheet", async () => {
+	const sheet = "!!document.querySelector('aside[aria-label=\"Artifacts panel\"]')";
+	fixture.reset();
+	await openSession();
+	await page.tap('button[aria-label^="Artifacts"]');
+	await page.waitFor(sheet, "artifacts sheet open");
+	await page.tapText("Fixture plan", 'aside[aria-label="Artifacts panel"] button', false);
+	await page.waitFor("document.body.innerText.includes('Body text.')", "artifact detail");
+	await page.evaluate("history.back()");
+	await page.waitFor(
+		`${sheet} && !document.body.innerText.includes('Body text.')`,
+		"back gesture lands on the artifacts list with the sheet still open",
+	);
+	await page.evaluate("history.back()");
+	await page.waitFor(
+		`!document.querySelector('aside[aria-label="Artifacts panel"]') && location.pathname === '/sessions/demo' && !!document.querySelector('textarea')`,
+		"second back closes the sheet onto the chat",
+	);
+});
+
+test("back from a zoomed artifact image closes only the lightbox", async () => {
+	const sheet = "!!document.querySelector('aside[aria-label=\"Artifacts panel\"]')";
+	fixture.reset();
+	await openSession();
+	await page.tap('button[aria-label^="Artifacts"]');
+	await page.waitFor(sheet, "artifacts sheet open");
+	await page.tapText("Fixture shots", 'aside[aria-label="Artifacts panel"] button', false);
+	await page.tap('aside button[aria-label="Zoom screenshot"]');
+	await page.waitFor("document.querySelector('[aria-label=\"Image viewer\"]')", "lightbox open");
+	await page.evaluate("history.back()");
+	await page.waitFor(
+		`!document.querySelector('[aria-label="Image viewer"]') && ${sheet} && document.body.innerText.includes('1 / 2')`,
+		"lightbox closed, detail view and sheet survive the gesture",
+	);
+	await page.evaluate("history.back()");
+	await page.waitFor(
+		`${sheet} && !document.body.innerText.includes('1 / 2')`,
+		"detail back still lands on the list",
+	);
+});

@@ -1528,6 +1528,7 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 						onRetry={loadArtifacts}
 						onClose={() => toggleArtifacts(false)}
 						focus={focus}
+						sheet={!tablet}
 					/>
 				</aside>
 			)}

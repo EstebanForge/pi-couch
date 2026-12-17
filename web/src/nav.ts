@@ -144,7 +144,7 @@ export function navigate(to: string, opts: { replace?: boolean; dir?: Dir } = {}
 let markerSeq = 0;
 const markerStack: number[] = [];
 const poppedMarkers = new Set<number>();
-const sheetClosers = new Set<() => void>();
+const sheetClosers = new Map<number, () => void>();
 let onMarker = false;
 
 export function useSheetBack(opened: boolean, close: () => void): void {
@@ -157,9 +157,9 @@ export function useSheetBack(opened: boolean, close: () => void): void {
 		history.pushState({ i: cur, sheet: id }, "", href(getPath()));
 		onMarker = true;
 		const closer = () => ref.current();
-		sheetClosers.add(closer);
+		sheetClosers.set(id, closer);
 		return () => {
-			sheetClosers.delete(closer);
+			sheetClosers.delete(id);
 			// The gesture already popped the marker. A programmatic close
 			// (backdrop, confirm) strips the marker in place — replaceState,
 			// never history.back(): a back here is async and would land
@@ -180,7 +180,12 @@ window.addEventListener("popstate", (e) => {
 	if (onMarker) {
 		const id = markerStack.pop();
 		if (typeof id === "number") poppedMarkers.add(id);
-		for (const close of sheetClosers) close();
+		// Only the popped layer closes: markers nest (artifact detail over
+		// the panel sheet, zoom over detail), so one gesture backs out one
+		// level, not the whole stack. An untracked id (residue from a sheet
+		// whose marker navigate() stripped) falls back to the topmost open
+		// sheet — the gesture still has an escape.
+		(sheetClosers.get(typeof id === "number" ? id : NaN) ?? [...sheetClosers.values()].at(-1))?.();
 		onMarker = e.state?.sheet !== undefined;
 		return;
 	}
