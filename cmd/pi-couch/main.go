@@ -128,7 +128,9 @@ func main() {
 		} else {
 			hcc = hc.New()
 		}
-		drv = hc.NewDriver(hcc)
+		hcd := hc.NewDriver(hcc)
+		hcd.SpawnShell = cfg.SpawnShell
+		drv = hcd
 		go drv.Run(ctx)
 		hcw := push.NewHCWatcher(hcc)
 		hcw.OnEvent = notify

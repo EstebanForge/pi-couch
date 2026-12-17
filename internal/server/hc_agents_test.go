@@ -104,8 +104,8 @@ func TestHCAgentsCreateFlow(t *testing.T) {
 		t.Fatalf("runs = %d, want 1", len(runs))
 	}
 	line, _ := runs[0]["line"].(string)
-	if line != "pi" && !strings.HasPrefix(line, "pi ") {
-		t.Fatalf("run line = %q, want a pi command", line)
+	if !strings.Contains(line, "exec pi") && !strings.HasPrefix(line, "pi ") {
+		t.Fatalf("run line = %q, want a pi command (bare or login-shell wrapped)", line)
 	}
 	if runs[0]["cwd"] != proj {
 		t.Fatalf("run cwd = %v, want %s", runs[0]["cwd"], proj)

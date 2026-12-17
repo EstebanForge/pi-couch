@@ -486,6 +486,7 @@ func TestDriverSpawnRunsPiAndWaitsForTheFirstReport(t *testing.T) {
 		return map[string]any{}, nil
 	})
 	d.spawnReadyWait = 2 * time.Second
+	d.SpawnShell = "none" // bare-line path; the wrap has its own test
 
 	type spawnRes struct {
 		addr string
@@ -786,5 +787,105 @@ func TestDriverSpawnFailsFastWhenPiExits(t *testing.T) {
 	}
 	if len(f.seen("terminal.kill")) != 1 || len(f.seen("terminal.rm")) != 1 {
 		t.Fatal("the exited spawn must still be discarded")
+	}
+}
+
+func TestShellWrapAndUserShell(t *testing.T) {
+	for _, tc := range []struct {
+		shell, line, want string
+	}{
+		{"/bin/bash", "pi --model x", "'/bin/bash' -ic 'exec pi --model x'"},
+		{"/usr/bin/zsh", "pi", "'/usr/bin/zsh' -lic 'exec pi'"},
+		{"/usr/bin/fish", "pi", "'/usr/bin/fish' -lic 'pi'"},
+		{"/bin/ksh", "pi", "pi"},
+		{"", "pi", "pi"},
+		{"/opt/my shells/zsh", "pi", "'/opt/my shells/zsh' -lic 'exec pi'"},
+	} {
+		if got := shellWrap(tc.shell, tc.line); got != tc.want {
+			t.Errorf("shellWrap(%q, %q) = %q, want %q", tc.shell, tc.line, got, tc.want)
+		}
+	}
+	if got := shellWrap("/bin/bash", "pi '--quoted arg'"); got != "'/bin/bash' -ic 'exec pi '\\''--quoted arg'\\'''" {
+		t.Errorf("quoted-arg wrap = %q", got)
+	}
+
+	d := &Driver{SpawnShell: "none"}
+	if got := d.userShell(); got != "" {
+		t.Errorf("none userShell = %q, want empty", got)
+	}
+	d = &Driver{SpawnShell: "/usr/bin/fish"}
+	if got := d.userShell(); got != "/usr/bin/fish" {
+		t.Errorf("explicit userShell = %q", got)
+	}
+	t.Setenv("SHELL", "/usr/bin/zsh")
+	d = &Driver{}
+	if got := d.userShell(); got != "/usr/bin/zsh" {
+		t.Errorf("auto userShell = %q, want $SHELL", got)
+	}
+	t.Setenv("SHELL", "")
+	if got := d.userShell(); got != "/bin/bash" {
+		t.Errorf("auto userShell without $SHELL = %q, want bash fallback", got)
+	}
+}
+
+func TestDriverSpawnWrapsLoginShell(t *testing.T) {
+	t.Setenv("SHELL", "/bin/bash")
+	var mu sync.Mutex
+	var runs []map[string]any
+	d, _, conns := startDriverReply(t, func(method string, params json.RawMessage) (any, *Error) {
+		switch method {
+		case "events.subscribe":
+			return map[string]any{"seq": 1, "terminals": []map[string]any{}}, nil
+		case "terminal.run":
+			var p map[string]any
+			_ = json.Unmarshal(params, &p)
+			mu.Lock()
+			runs = append(runs, p)
+			mu.Unlock()
+			return map[string]any{"address": "t9", "name": p["name"], "state": "live"}, nil
+		}
+		return map[string]any{}, nil
+	})
+	d.spawnReadyWait = 2 * time.Second
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := d.Spawn(context.Background(), "/home/me/proj", "pi-demo", []string{"--model", "x/y"}, nil)
+		done <- err
+	}()
+
+	var conn net.Conn
+	select {
+	case conn = <-conns:
+	case <-time.After(2 * time.Second):
+		t.Fatal("no held subscribe conn")
+	}
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(runs) == 1 })
+	if _, err := conn.Write(eventLine("created", "t9", map[string]any{
+		"address": "t9", "name": "pi-demo", "state": "live",
+	})); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if _, err := conn.Write(eventLine("status", "t9", map[string]any{
+		"status":   map[string]any{"state": "working", "app": "pi"},
+		"reported": true,
+	})); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("spawn: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("spawn never returned")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	line, _ := runs[0]["line"].(string)
+	if !strings.HasPrefix(line, "'/bin/bash' -ic 'exec pi ") || !strings.Contains(line, "x/y") {
+		t.Fatalf("run line = %q, want the login-shell wrap", line)
 	}
 }

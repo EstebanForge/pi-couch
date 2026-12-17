@@ -52,6 +52,9 @@ func TestLoadMissingFileGivesDefaults(t *testing.T) {
 	if cfg.UploadsDir == "" || cfg.MemoryURL == "" {
 		t.Fatalf("defaults not applied: %+v", cfg)
 	}
+	if cfg.SpawnShell != "auto" {
+		t.Fatalf("spawn_shell default = %q, want auto", cfg.SpawnShell)
+	}
 }
 
 func TestLoadMalformedFailsLoud(t *testing.T) {
@@ -340,5 +343,26 @@ func TestDictatePartialTableKeepsModelDefault(t *testing.T) {
 	}
 	if cfg.Dictate.Addr != "127.0.0.1:8100" || cfg.Dictate.EnhanceModel != "gemini-3.5-flash-lite" {
 		t.Fatalf("partial table lost defaults: %+v", cfg.Dictate)
+	}
+}
+
+func TestLoadSpawnShellValidation(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	cfgPath := filepath.Join(dir, "pi-couch", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfgPath, []byte("spawn_shell = \"none\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := Load(); err != nil || cfg.SpawnShell != "none" {
+		t.Fatalf("none: cfg=%+v err=%v", cfg, err)
+	}
+	if err := os.WriteFile(cfgPath, []byte("spawn_shell = \"bash\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "spawn_shell") {
+		t.Fatalf("relative path: err=%v, want a spawn_shell complaint", err)
 	}
 }

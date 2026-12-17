@@ -63,6 +63,12 @@ type Config struct {
 	// Tailscale-App-Capabilities header admits tailnet-identity clients.
 	// Empty keeps the loopback TCP listener as the only door.
 	IdentitySocket string `toml:"identity_socket"`
+	// Shell that wraps the spawn line for phone-created sessions:
+	// "auto" (default) launches pi through the user's login shell
+	// ($SHELL, fallback /bin/bash) so rc files load and bashrc/zshrc
+	// environment variables reach sessions with no user setup;
+	// "none" sends the bare pi line; any other value is a shell path.
+	SpawnShell string `toml:"spawn_shell"`
 
 	// Dictate points at the server-side speech-to-text sidecar (Parakeet
 	// via sherpa-onnx, loopback only). Empty disables dictation: the
@@ -96,6 +102,7 @@ func Defaults() Config {
 		EnforceToken: true,
 		AutoUpdate:   true,
 		Driver:       "hc",
+		SpawnShell:   "auto",
 
 		ArtifactRetentionDays: 30,
 		Dictate:               DictateConfig{EnhanceModel: "gemini-3.5-flash-lite"},
@@ -152,6 +159,9 @@ func Load() (Config, error) {
 	if err := validateDriver(path, cfg.Driver); err != nil {
 		return Defaults(), err
 	}
+	if err := validateSpawnShell(path, cfg.SpawnShell); err != nil {
+		return Defaults(), err
+	}
 	return cfg, nil
 }
 
@@ -166,6 +176,15 @@ func validateDriver(path, driver string) error {
 	default:
 		return fmt.Errorf("%s: unknown driver %q", path, driver)
 	}
+}
+
+// validateSpawnShell rejects relative shell paths loudly: they would
+// resolve against the daemon's cwd at spawn time, not the user's intent.
+func validateSpawnShell(path, shell string) error {
+	if shell == "" || shell == "auto" || shell == "none" || filepath.IsAbs(shell) {
+		return nil
+	}
+	return fmt.Errorf("%s: spawn_shell = %q must be \"auto\", \"none\", or an absolute shell path", path, shell)
 }
 
 func defaultSessions() string {

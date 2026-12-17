@@ -108,3 +108,9 @@ enhance = false
 # dictate-prompt.md next to this file, auto-created from the embedded
 # template on first enable; an existing file is never overwritten.
 enhance_prompt = ""
+
+# Shell that launches phone-created pi sessions. "auto" (default) runs pi
+# through your login shell so rc files load: environment variables you set
+# in ~/.bashrc or ~/.zshrc reach sessions exactly as they reach a terminal.
+# "none" keeps the bare pi line. Any other value is a shell path.
+#spawn_shell = "auto"

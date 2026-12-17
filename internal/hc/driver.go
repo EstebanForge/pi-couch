@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +22,12 @@ var _ driver.Driver = (*Driver)(nil)
 
 type Driver struct {
 	c *Client
+
+	// SpawnShell picks the shell that wraps the spawn line:
+	// ""/"auto" uses $SHELL (fallback /bin/bash), "none" sends the
+	// bare line, any other value is a shell path. Config:
+	// spawn_shell.
+	SpawnShell string
 
 	// retry is the reconnect backoff after a lost events stream.
 	// reportWait caps the wait for a terminal's first status report
@@ -449,16 +457,23 @@ func (d *Driver) Stop(ctx context.Context, addr string) error {
 // Spawn runs pi in a fresh terminal and waits for its first status
 // report - the moment the TUI reads input. The line (never argv: a
 // template named "pi" would hijack the spawn) is built by shell
-// quoting each argument. Labels land on the terminal at creation,
-// which is how a spawn adopts into the app's space tree (herdr.space;
-// Herdr creates the tab; ADR-0011).
+// quoting each argument, then wrapped in the user's login shell so
+// rc-file environment variables (bashrc/zshrc exports, sourced secret
+// files) reach phone sessions the same way they reach terminal
+// sessions. Labels land on the terminal at creation, which is how a
+// spawn adopts into the app's space tree (herdr.space; Herdr creates
+// the tab; ADR-0011).
 func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, labels map[string]string) (driver.Terminal, error) {
 	parts := make([]string, 0, len(argv)+1)
 	parts = append(parts, "pi")
 	for _, a := range argv {
 		parts = append(parts, shQuote(a))
 	}
-	p := RunParams{Name: name, Cwd: dir, Line: strings.Join(parts, " ")}
+	line := strings.Join(parts, " ")
+	if sh := d.userShell(); sh != "" {
+		line = shellWrap(sh, line)
+	}
+	p := RunParams{Name: name, Cwd: dir, Line: line}
 	if len(labels) > 0 {
 		p.Labels = labels
 	}
@@ -493,7 +508,7 @@ func (d *Driver) Spawn(ctx context.Context, dir, name string, argv []string, lab
 			return fail(errors.New("hc: pi exited before its first status report"))
 		}
 		if time.Now().After(deadline) {
-			return fail(errors.New("hc: pi never filed its first status report"))
+			return fail(errors.New("hc: pi never filed its first status report (a shell rc file that prompts or prints can stall or delay the spawn; spawn_shell = \"none\" disables the login-shell wrap)"))
 		}
 		select {
 		case <-ctx.Done():
@@ -570,4 +585,45 @@ func (d *Driver) Close(ctx context.Context, addr string) error {
 // shQuote single-quotes one shell word, escaping embedded quotes.
 func shQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// userShell resolves the spawn-wrap shell from SpawnShell: "none"
+// disables the wrap, ""/"auto" takes $SHELL with a bash fallback, and
+// any other value is the shell path itself (must be absolute; config
+// validation rejects relative paths).
+func (d *Driver) userShell() string {
+	switch d.SpawnShell {
+	case "none":
+		return ""
+	case "", "auto":
+		if sh := os.Getenv("SHELL"); sh != "" {
+			return sh
+		}
+		return "/bin/bash"
+	default:
+		return d.SpawnShell
+	}
+}
+
+// shellWrap wraps one command line in an interactive shell so rc files
+// load: bash and zsh skip everything after their interactivity guard
+// without -i, which is exactly where users keep exports and sourced
+// secret files. bash runs WITHOUT -l: a login bash reads the profile
+// chain and only reaches .bashrc when a profile file sources it, so -l
+// silently skips rc-only users; the capture already carries the
+// /etc/profile.d vars. zsh keeps -l (it always reads .zshrc, and -l
+// adds the .zprofile chain). fish reads config.fish always; -i covers
+// interactive blocks, and fish lacks the exec builtin, so fish stays
+// pi's parent. shQuote's escaping is valid fish syntax too.
+func shellWrap(shell, line string) string {
+	switch filepath.Base(shell) {
+	case "bash":
+		return shQuote(shell) + " -ic " + shQuote("exec "+line)
+	case "zsh":
+		return shQuote(shell) + " -lic " + shQuote("exec "+line)
+	case "fish":
+		return shQuote(shell) + " -lic " + shQuote(line)
+	default:
+		return line
+	}
 }
