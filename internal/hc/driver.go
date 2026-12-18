@@ -47,6 +47,9 @@ type Driver struct {
 	exited map[string]bool // finished terminals: lets Spawn fail before its timeout
 	byAddr map[string]Terminal
 	byPath map[string]string // pi.session path -> live terminal address
+
+	spaceIDs  map[string]string // herdr.space id -> space name, from the app document
+	spaceRead time.Time         // last app-document read; gates the refresh
 }
 
 // NewDriver wraps a client with the session map. Run drives it.
@@ -271,6 +274,7 @@ func (d *Driver) Driven(_ context.Context) map[string]DrivenInfo {
 
 // DriveStatus joins the badge and driven maps from one map pass.
 func (d *Driver) DriveStatus(_ context.Context) (map[string]string, map[string]DrivenInfo) {
+	d.refreshSpaces()
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	badges := map[string]string{}
@@ -284,9 +288,38 @@ func (d *Driver) DriveStatus(_ context.Context) (map[string]string, map[string]D
 			continue
 		}
 		badges[path] = t.Status.State
-		driven[path] = DrivenInfo{Status: t.Status.State, Title: t.Title}
+		info := DrivenInfo{Status: t.Status.State, Title: t.Title}
+		if sp := t.Labels["herdr.space"]; sp != "" {
+			info.Label = d.spaceIDs[sp]
+		}
+		driven[path] = info
 	}
 	return badges, driven
+}
+
+// refreshSpaces reloads the id→name map from the app document at most
+// once a minute; the read rides its own 3s budget and fails open, so a
+// stalled document never costs the driven map its labels.
+func (d *Driver) refreshSpaces() {
+	d.mu.RLock()
+	fresh := time.Since(d.spaceRead) < time.Minute
+	d.mu.RUnlock()
+	if fresh {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	list, err := d.c.Spaces(ctx)
+	if err != nil {
+		return
+	}
+	m := make(map[string]string, len(list))
+	for _, s := range list {
+		m[s.ID] = s.Name
+	}
+	d.mu.Lock()
+	d.spaceIDs, d.spaceRead = m, time.Now()
+	d.mu.Unlock()
 }
 
 // TargetForPath returns the terminal address driving the session file.

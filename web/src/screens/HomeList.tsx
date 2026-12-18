@@ -479,11 +479,7 @@ function SessionCard({
 				</span>
 				{(drivenMeta?.label || drivenMeta?.title) && (
 					<span className="mt-0.5 block truncate text-[11px] font-mono text-muted/75">
-						{drivenMeta.label && (
-							<span className="font-bold text-base-content">{drivenMeta.label}</span>
-						)}
-						{drivenMeta.label && drivenMeta.title ? " · " : ""}
-						{drivenMeta.title}
+						{drivenMeta.label ?? drivenMeta.title}
 					</span>
 				)}
 			</span>

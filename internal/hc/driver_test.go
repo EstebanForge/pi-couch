@@ -166,6 +166,42 @@ func TestDriverTracksSessionLabels(t *testing.T) {
 	}
 }
 
+// A terminal the app placed carries herdr.space; the card's bottom line
+// shows the space's name from the app document, not the terminal title.
+func TestDriveStatusSpaceLabel(t *testing.T) {
+	snap := []map[string]any{
+		record("t1", "/home/me/.pi/sessions/a.jsonl", "live", "working"),
+		record("t2", "/home/me/.pi/sessions/b.jsonl", "live", "done"),
+	}
+	snap[0]["labels"] = map[string]any{
+		"pi.session":  "/home/me/.pi/sessions/a.jsonl",
+		"herdr.space": "sp1",
+	}
+	d, _, _ := startDriverReply(t, func(method string, _ json.RawMessage) (any, *Error) {
+		switch method {
+		case "events.subscribe":
+			return map[string]any{"seq": 1, "terminals": snap}, nil
+		case "doc.get":
+			return map[string]any{"value": map[string]any{"spaces": []any{
+				map[string]any{"id": "sp1", "name": "Wicket"},
+			}}, "version": 7}, nil
+		}
+		return map[string]any{}, nil
+	})
+
+	waitFor(t, func() bool {
+		_, err := d.TargetForPath(context.Background(), "/home/me/.pi/sessions/a.jsonl")
+		return err == nil
+	})
+	_, driven := d.DriveStatus(context.Background())
+	if driven["/home/me/.pi/sessions/a.jsonl"].Label != "Wicket" {
+		t.Fatalf("label = %q, want the space name", driven["/home/me/.pi/sessions/a.jsonl"].Label)
+	}
+	if driven["/home/me/.pi/sessions/b.jsonl"].Label != "" {
+		t.Fatalf("label = %q, want empty without a space label", driven["/home/me/.pi/sessions/b.jsonl"].Label)
+	}
+}
+
 func TestDriverResubscribesAfterStreamLoss(t *testing.T) {
 	snap := []map[string]any{
 		record("t1", "/home/me/.pi/sessions/a.jsonl", "live", "working"),
