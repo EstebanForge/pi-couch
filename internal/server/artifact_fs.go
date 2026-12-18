@@ -23,6 +23,12 @@ const (
 	fsArtifactsDepth = 3
 )
 
+// archiveDirName is the folder a phone delete moves a workdir file
+// into: same tree, same filesystem, nothing unlinked. Both listers
+// (here and the herdr-artifact CLI the herdr-limon mod reads through)
+// skip it, so the move is the whole tombstone.
+const archiveDirName = "archive"
+
 // extKind maps a file name to the panel kind by extension; anything
 // else is a file row the browser tab owns.
 func extKind(name string) string {
@@ -81,6 +87,9 @@ func (a *app) fsArtifacts(cwd string) []pi.Artifact {
 			if strings.Count(slashRel, "/")+1 >= fsArtifactsDepth {
 				return filepath.SkipDir
 			}
+			if slashRel == archiveDirName {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		// Dotfiles are macOS metadata sidecars and editor droppings,
@@ -101,6 +110,7 @@ func (a *app) fsArtifacts(cwd string) []pi.Artifact {
 		}
 		arts = append(arts, pi.Artifact{
 			Seq:   -count,
+			ID:    "fs:" + slashRel,
 			Kind:  extKind(d.Name()),
 			Title: slashRel,
 			Time:  info.ModTime().UnixMilli(),
@@ -150,6 +160,10 @@ func (a *app) apiArtifactFsFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if rel == archiveDirName || strings.HasPrefix(rel, archiveDirName+"/") {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 	if !fsRefSafe(rel) || strings.Count(rel, "/")+1 > fsArtifactsDepth {
 		// Same depth cap as the scan: what the panel cannot list, this
 		// door cannot serve either.
@@ -189,4 +203,53 @@ func (a *app) apiArtifactFsFile(w http.ResponseWriter, r *http.Request) {
 		mime = "application/octet-stream"
 	}
 	serveArtifact(w, r, filepath.Base(rel), f, mime, false)
+}
+
+// archiveFsArtifact moves one workdir _artifacts file (slash path)
+// into the archive folder, mirroring its subpath. The rename stays on
+// one filesystem, so it is atomic; a file already gone or outside the
+// scan's rules is an error, not a no-op.
+func (a *app) archiveFsArtifact(cwd, rel string) error {
+	if cwd == "" || !fsRefSafe(rel) || strings.Count(rel, "/")+1 > fsArtifactsDepth {
+		return os.ErrNotExist
+	}
+	root := filepath.Join(cwd, fsArtifactsName)
+	if info, err := os.Lstat(root); err != nil || !info.IsDir() {
+		return os.ErrNotExist
+	}
+	if rel == archiveDirName || strings.HasPrefix(rel, archiveDirName+"/") {
+		return os.ErrNotExist
+	}
+	src := filepath.Join(root, filepath.FromSlash(rel))
+	info, err := os.Lstat(src)
+	if err != nil || !info.Mode().IsRegular() {
+		return err
+	}
+	dst := filepath.Join(root, archiveDirName, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	return os.Rename(src, dst)
+}
+
+// archiveDeclaredArtifact parks a declared artifact: the stored refs
+// move under the session's archived/ folder and a zero-byte marker
+// named for the declaration's id hides ref-less kinds. Best effort on
+// refs: a marker alone hides the row even when a ref already left.
+func (a *app) archiveDeclaredArtifact(meta pi.SessionMeta, art *pi.Artifact) error {
+	uuid := pi.SessionUUID(meta)
+	dir := filepath.Join(a.artifactsDir, uuid, archivedDirName)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for _, ref := range art.Refs {
+		if ref == archivedDirName || !pi.ArtifactRefSafe(ref) {
+			continue
+		}
+		_ = os.Rename(filepath.Join(a.artifactsDir, uuid, ref), filepath.Join(dir, ref))
+	}
+	if art.ID == "" || !pi.ArtifactRefSafe(art.ID) {
+		return os.ErrInvalid
+	}
+	return os.WriteFile(filepath.Join(dir, art.ID), nil, 0o644)
 }

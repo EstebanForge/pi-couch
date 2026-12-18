@@ -90,10 +90,28 @@ export async function startFixture() {
 	// separate SSE appends, mirroring how pi lands the call and the
 	// storing result in distinct entries.
 	const defaultArtifacts = [
-		{ seq: 12, kind: "markdown", title: "Fixture plan", content: "# Fixture plan\n\nBody text." },
-		{ seq: 13, kind: "html", title: "Fixture page", refs: ["fixture-page.html"] },
-		{ seq: 14, kind: "url", title: "Fixture link", url: "https://fixture.example/preview" },
-		{ seq: 16, kind: "images", title: "Fixture shots", refs: ["img-0-aaaa.png", "img-1-bbbb.png"] },
+		{
+			seq: 12,
+			id: "tc-plan",
+			kind: "markdown",
+			title: "Fixture plan",
+			content: "# Fixture plan\n\nBody text.",
+		},
+		{ seq: 13, id: "tc-page", kind: "html", title: "Fixture page", refs: ["fixture-page.html"] },
+		{
+			seq: 14,
+			id: "tc-link",
+			kind: "url",
+			title: "Fixture link",
+			url: "https://fixture.example/preview",
+		},
+		{
+			seq: 16,
+			id: "tc-shots",
+			kind: "images",
+			title: "Fixture shots",
+			refs: ["img-0-aaaa.png", "img-1-bbbb.png"],
+		},
 	];
 	let demoArtifacts = structuredClone(defaultArtifacts);
 	const broadcastAppend = (item) => {
@@ -368,6 +386,17 @@ export async function startFixture() {
 			}
 			if (path === "/api/sessions/demo/artifacts" && req.method === "GET") {
 				json(res, 200, { artifacts: demoArtifacts });
+				return;
+			}
+			if (path === "/api/sessions/demo/artifacts/hide" && req.method === "POST") {
+				const hideReq = await readBody(req);
+				const id = demoArtifacts.find((a) => a.id === hideReq.id)?.id;
+				if (!id) {
+					json(res, 404, { error: "notfound" });
+					return;
+				}
+				demoArtifacts = demoArtifacts.filter((a) => a.id !== id);
+				json(res, 200, { ok: true });
 				return;
 			}
 			const artifactFile = path.match(

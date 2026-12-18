@@ -262,6 +262,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /api/sessions/{key}/items/{seq}", a.apiItem)
 	mux.HandleFunc("GET /api/sessions/{key}/items/{seq}/image", a.apiItemImage)
 	mux.HandleFunc("GET /api/sessions/{key}/artifacts", a.apiArtifacts)
+	mux.HandleFunc("POST /api/sessions/{key}/artifacts/hide", a.apiArtifactHide)
 	mux.HandleFunc("GET /api/sessions/{key}/artifacts/{rest...}", a.apiArtifactPath)
 	mux.HandleFunc("GET /api/sessions/{key}/artifacts/{seq}/file/{ref}", a.apiArtifactFile)
 	mux.HandleFunc("GET /api/sessions/{key}/transcript", a.apiTranscriptPage)

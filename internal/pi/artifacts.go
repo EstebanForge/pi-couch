@@ -16,6 +16,7 @@ import (
 // stored there and is dropped.
 type Artifact struct {
 	Seq     int      `json:"seq"`
+	ID      string   `json:"id"`   // the declaration's toolCall block id: stable across rewind renumbering, the key the hide endpoint archives by
 	Kind    string   `json:"kind"` // markdown, html, images, url
 	Title   string   `json:"title"`
 	Time    int64    `json:"time,omitempty"`
@@ -205,6 +206,7 @@ func (ix *Index) Artifacts(key string) ([]Artifact, error) {
 		if done {
 			art.Refs = v.Refs
 		}
+		art.ID = callIDs[i]
 		kept = append(kept, art)
 	}
 	return kept, nil

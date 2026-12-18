@@ -8,6 +8,7 @@ import {
 	getItemText,
 	getPeers,
 	getTranscriptPage,
+	hideArtifact,
 	type PeerSession,
 	resumeSession,
 	rewindLast,
@@ -738,6 +739,16 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 		if (!open) setFocus(null);
 		writePref(prefKey("artifactsPanel"), open ? "open" : null);
 	}, []);
+	// Hiding archives server-side; the local filter is just the instant
+	// echo — the next refetch would agree.
+	const deleteArtifact = useCallback(
+		async (id: string) => {
+			const r = await hideArtifact(sessionKey, id);
+			if (r.ok) setArts((prev) => prev?.filter((x) => x.id !== id) ?? prev);
+			return r.ok;
+		},
+		[sessionKey],
+	);
 	const openArtifact = useCallback(
 		(seq: number) => {
 			setFocus((f) => ({ seq, n: (f?.n ?? 0) + 1 }));
@@ -1527,6 +1538,7 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 						artsFailed={artsFailed}
 						onRetry={loadArtifacts}
 						onClose={() => toggleArtifacts(false)}
+						onDeleteArtifact={deleteArtifact}
 						focus={focus}
 						sheet={!tablet}
 					/>

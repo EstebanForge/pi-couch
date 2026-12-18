@@ -85,6 +85,9 @@ func TestArtifactsMarkdownRoundtrip(t *testing.T) {
 	if a.Time != 1760000002000 {
 		t.Fatalf("time = %d", a.Time)
 	}
+	if a.ID != "tc1" {
+		t.Fatalf("id = %q, want the toolCall block id", a.ID)
+	}
 }
 
 func TestArtifactsHTMLRefsFromResult(t *testing.T) {

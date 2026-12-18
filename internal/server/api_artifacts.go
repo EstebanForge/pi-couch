@@ -1,10 +1,12 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/EstebanForge/pi-couch/internal/pi"
 )
@@ -12,6 +14,8 @@ import (
 // apiArtifacts lists the session's artifacts: the transcript-declared
 // ones first, then the workdir _artifacts folder (ADR-0017 amendment
 // 2026-12-15). Derived on every call: nothing cached can go stale.
+// Rows hidden by a phone delete (archived marker or workdir archive
+// move) stay out.
 func (a *app) apiArtifacts(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
 	meta, ok := a.idx.Meta(key)
@@ -24,8 +28,75 @@ func (a *app) apiArtifacts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
 		return
 	}
-	arts = append(arts, a.fsArtifacts(meta.Cwd)...)
-	writeJSON(w, http.StatusOK, map[string]any{"artifacts": arts})
+	uuid := pi.SessionUUID(meta)
+	kept := make([]pi.Artifact, 0, len(arts))
+	for _, art := range arts {
+		if art.ID != "" {
+			if _, err := os.Lstat(filepath.Join(a.artifactsDir, uuid, archivedDirName, art.ID)); err == nil {
+				continue
+			}
+		}
+		kept = append(kept, art)
+	}
+	kept = append(kept, a.fsArtifacts(meta.Cwd)...)
+	writeJSON(w, http.StatusOK, map[string]any{"artifacts": kept})
+}
+
+// archivedDirName parks a hidden declared artifact: its stored refs
+// move here beside a zero-byte marker named for the declaration's id,
+// so ref-less kinds (markdown, url) hide the same way. The retention
+// sweep owns the whole session folder and ages it out as before.
+const archivedDirName = "archived"
+
+// apiArtifactHide archives one artifact: a declared one parks its
+// stored bytes under the session's archived/ folder, a workdir file
+// moves into _artifacts/archive/ — the folder the herdr-limon
+// artifacts mod's CLI skips too, so one move hides the row on both
+// surfaces. Nothing is unlinked; the marker or the move is the whole
+// tombstone.
+func (a *app) apiArtifactHide(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	meta, ok := a.idx.Meta(key)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
+		return
+	}
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "badrequest"})
+		return
+	}
+	if strings.HasPrefix(req.ID, "fs:") {
+		if err := a.archiveFsArtifact(meta.Cwd, strings.TrimPrefix(req.ID, "fs:")); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+	arts, err := a.idx.Artifacts(key)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
+		return
+	}
+	var art *pi.Artifact
+	for i := range arts {
+		if arts[i].ID == req.ID {
+			art = &arts[i]
+			break
+		}
+	}
+	if art == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
+		return
+	}
+	if err := a.archiveDeclaredArtifact(meta, art); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "archive"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // imageMime allowlist: only real images serve from kind=images, so an

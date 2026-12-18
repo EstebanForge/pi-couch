@@ -45,6 +45,7 @@ async function panelProbe() {
 			listHasPlan: document.body.innerText.includes("Fixture plan"),
 			listHasPage: document.body.innerText.includes("Fixture page"),
 			listHasShots: document.body.innerText.includes("Fixture shots"),
+			panelRows: document.querySelectorAll('[aria-label="Artifacts panel"] li').length,
 		};
 	})()`);
 }
@@ -229,6 +230,48 @@ test("phone viewport opens the artifacts sheet instead of the split", async () =
 	await eventually(async () => !(await panelProbe()).panelVisible, "sheet closed");
 	await toggleArtifacts();
 	await eventually(async () => (await panelProbe()).panelVisible, "sheet reopens by tap");
+	await setViewport(1280, 800, false);
+});
+
+test("phone viewport deletes an artifact from the sheet with a confirm", async () => {
+	await setViewport(393, 873, true);
+	fixture.reset();
+	await open("/sessions/demo");
+	await page.waitFor("document.querySelector('textarea')", "session composer");
+	await ensurePanelOpen();
+	await page.waitFor(
+		"document.querySelector('button[aria-label=\"Delete Fixture link\"]') !== null",
+		"rows carry delete buttons",
+	);
+	await page.tap('button[aria-label="Delete Fixture link"]');
+	await page.waitFor(
+		"document.querySelector('[role=alertdialog][aria-label=\"Delete Fixture link\"]')",
+		"confirm bar arms",
+	);
+	// Keep leaves the row alone.
+	await page.tapText("Keep", "[role=alertdialog] button", false);
+	await eventually(
+		async () =>
+			(await page.evaluate("document.querySelector('[role=alertdialog]') === null")) === true,
+		"Keep disarms the bar",
+	);
+	assert.ok(
+		(await panelProbe()).panelRows === 4,
+		`row survives Keep (${JSON.stringify(await panelProbe())})`,
+	);
+
+	await page.tap('button[aria-label="Delete Fixture link"]');
+	await page.waitFor(
+		"document.querySelector('[role=alertdialog][aria-label=\"Delete Fixture link\"]')",
+		"confirm bar arms again",
+	);
+	await page.tapText("Delete", "[role=alertdialog] button", false);
+	await eventually(
+		async () => (await panelProbe()).panelRows === 3,
+		"deleted row leaves the sheet",
+	);
+	await eventually(async () => (await badgeProbe()).badge === "3", "badge drops to three");
+	await page.screenshot(artifacts, "05-phone-deleted");
 	await setViewport(1280, 800, false);
 });
 

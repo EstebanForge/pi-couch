@@ -163,6 +163,8 @@ export type SessionPreview = {
 // carries the declaration, bytes live in the server's artifacts dir.
 export type Artifact = {
 	seq: number;
+	/** stable id: the declaration's toolCall block id, or fs:<path> for workdir files; the hide endpoint archives by it */
+	id?: string;
 	kind: "markdown" | "html" | "images" | "url" | "file";
 	title: string;
 	time?: number;
@@ -174,6 +176,11 @@ export type Artifact = {
 };
 
 export type ArtifactsResponse = { artifacts: Artifact[] };
+
+// Hiding archives: declared bytes park server-side, workdir files move
+// into _artifacts/archive/ (the folder herdr-limon skips too).
+export const hideArtifact = (key: string, id: string) =>
+	postJSONBody(`/api/sessions/${encodeURIComponent(key)}/artifacts/hide`, { id }, 10_000);
 
 export async function getArtifacts(key: string): Promise<ArtifactsResponse> {
 	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/artifacts`);

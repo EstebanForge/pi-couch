@@ -104,6 +104,29 @@ describe("ArtifactViewer", () => {
 	});
 });
 
+describe("ArtifactPanel delete affordance", () => {
+	const arts: Artifact[] = [
+		{ seq: 1, id: "tc1", kind: "html", title: "Dashboard", refs: ["d.html"] },
+		{ seq: 2, kind: "markdown", title: "Old", content: "x" },
+	];
+
+	it("rows with an id carry a delete button; rows without stay read-only", () => {
+		const html = flat(
+			renderToString(
+				<ArtifactPanel
+					sessionKey="s1"
+					arts={arts}
+					onRetry={() => {}}
+					onClose={() => {}}
+					onDeleteArtifact={async () => true}
+				/>,
+			),
+		);
+		expect(html).toContain('aria-label="Delete Dashboard"');
+		expect(html).not.toContain('aria-label="Delete Old"');
+	});
+});
+
 describe("ArtifactPanel shell", () => {
 	it("renders the header with a close affordance while loading", () => {
 		const html = flat(
@@ -157,7 +180,13 @@ describe("ArtifactPanel url kind", () => {
 	it("renders the row as an external anchor carrying the address and host", () => {
 		const html = flat(
 			renderToString(
-				<ArtifactPanel sessionKey="s1" arts={arts} onRetry={() => {}} onClose={() => {}} />,
+				<ArtifactPanel
+					sessionKey="s1"
+					arts={arts}
+					onRetry={() => {}}
+					onClose={() => {}}
+					onDeleteArtifact={async () => true}
+				/>,
 			),
 		);
 		expect(html).toContain('href="https://preview.example.com/report"');
@@ -169,7 +198,13 @@ describe("ArtifactPanel url kind", () => {
 	it("the Links filter chip exists", () => {
 		const html = flat(
 			renderToString(
-				<ArtifactPanel sessionKey="s1" arts={arts} onRetry={() => {}} onClose={() => {}} />,
+				<ArtifactPanel
+					sessionKey="s1"
+					arts={arts}
+					onRetry={() => {}}
+					onClose={() => {}}
+					onDeleteArtifact={async () => true}
+				/>,
 			),
 		);
 		expect(html).toContain("Links");

@@ -10,6 +10,7 @@ import {
 	FaFileLines,
 	FaImages,
 	FaLinkSimple,
+	FaTrashCan,
 	FaXmark,
 } from "./fa";
 import { Lightbox } from "./Lightbox";
@@ -85,6 +86,7 @@ export function ArtifactPanel({
 	artsFailed,
 	onRetry,
 	onClose,
+	onDeleteArtifact,
 	focus = null,
 	sheet = false,
 }: {
@@ -95,6 +97,8 @@ export function ArtifactPanel({
 	artsFailed?: boolean;
 	onRetry: () => void;
 	onClose: () => void;
+	/** archives one artifact server-side; false keeps the confirm armed */
+	onDeleteArtifact?: (id: string) => Promise<boolean>;
 	/** chip taps land here; the panel opens that artifact once */
 	focus?: { seq: number; n: number } | null;
 	/** mounted in the phone sheet: the detail view takes its own history level */
@@ -102,6 +106,8 @@ export function ArtifactPanel({
 }) {
 	const [view, setView] = useState<PanelView>({ s: "list" });
 	const [filter, setFilter] = useState<ArtifactFilter>("all");
+	const [pending, setPending] = useState<{ art: Artifact; id: string } | null>(null);
+	const [deleting, setDeleting] = useState(false);
 
 	// Phone sheet only: without this level the back gesture pops the sheet
 	// marker and jumps straight to the chat. The tablet side panel is not
@@ -242,15 +248,16 @@ export function ArtifactPanel({
 										: a.kind === "file" && a.refs?.[0]
 											? artifactFsFileUrl(sessionKey, a.refs[0])
 											: undefined;
+								const id = a.id;
 								return (
-									<li key={a.seq}>
+									<li key={a.seq} className="flex items-center">
 										{linkHref !== undefined ? (
 											<a
 												href={linkHref}
 												target="_blank"
 												rel="noopener noreferrer"
 												aria-label={`Open ${a.title} in your browser`}
-												className="press-scale flex min-h-14 w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-base-200/60"
+												className="press-scale flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left active:bg-base-200/60"
 											>
 												{row}
 											</a>
@@ -258,9 +265,19 @@ export function ArtifactPanel({
 											<button
 												type="button"
 												onClick={() => setView({ s: "artifact", art: a, slide: 0 })}
-												className="press-scale flex min-h-14 w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-base-200/60"
+												className="press-scale flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left active:bg-base-200/60"
 											>
 												{row}
+											</button>
+										)}
+										{id !== undefined && onDeleteArtifact && (
+											<button
+												type="button"
+												aria-label={`Delete ${a.title}`}
+												onClick={() => setPending({ art: a, id })}
+												className="press-scale flex size-11 shrink-0 items-center justify-center rounded-xl text-muted active:bg-base-200/60 active:text-base-content"
+											>
+												<FaTrashCan size={16} />
 											</button>
 										)}
 									</li>
@@ -268,6 +285,38 @@ export function ArtifactPanel({
 							})}
 						</ul>
 					)}
+				</div>
+			)}
+			{pending && view.s === "list" && (
+				<div
+					role="alertdialog"
+					aria-label={`Delete ${pending.art.title}`}
+					className="flex items-center gap-2 border-t border-base-content/8 px-3.5 py-2"
+				>
+					<span className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
+						Delete “{pending.art.title}”?
+					</span>
+					<button
+						type="button"
+						className="press-scale rounded-lg px-3 py-1.5 text-[12.5px] text-muted active:bg-base-300/60"
+						onClick={() => setPending(null)}
+					>
+						Keep
+					</button>
+					<button
+						type="button"
+						disabled={deleting}
+						className="press-scale rounded-lg bg-error/15 px-3 py-1.5 text-[12.5px] font-medium text-error active:bg-error/25 disabled:opacity-50"
+						onClick={async () => {
+							if (!onDeleteArtifact) return;
+							setDeleting(true);
+							const ok = await onDeleteArtifact(pending.id);
+							setDeleting(false);
+							if (ok) setPending(null);
+						}}
+					>
+						{deleting ? "Deleting…" : "Delete"}
+					</button>
 				</div>
 			)}
 			{arts !== null && view.s === "artifact" && (

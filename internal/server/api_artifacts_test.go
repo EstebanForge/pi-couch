@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -230,6 +231,9 @@ func TestAPIArtifactsIncludesWorkdirFolder(t *testing.T) {
 	if first["src"] != "fs" || first["kind"] != "html" || first["title"] != "report.html" {
 		t.Fatalf("first fs artifact = %v", first)
 	}
+	if first["id"] != "fs:report.html" {
+		t.Fatalf("fs id = %v, want the fs:-prefixed path", first["id"])
+	}
 	if first["seq"].(float64) >= 0 {
 		t.Fatalf("fs seq must never collide with transcript item numbers: %v", first["seq"])
 	}
@@ -336,5 +340,138 @@ func TestAPIArtifactsWorkdirCaps(t *testing.T) {
 	arts, _ := body["artifacts"].([]any)
 	if len(arts) != 200 {
 		t.Fatalf("artifacts = %d, want the 200 cap", len(arts))
+	}
+}
+
+// postJSON runs a JSON POST through the guard like getJSON does for reads.
+func postJSON(t *testing.T, h http.Handler, path string, payload string) (int, map[string]any) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(payload))
+	req.Host = "127.0.0.1:8090"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var body map[string]any
+	if strings.Contains(rec.Header().Get("Content-Type"), "json") {
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("body %q: %v", rec.Body.String(), err)
+		}
+	}
+	return rec.Code, body
+}
+
+func TestAPIArtifactsCarryIDs(t *testing.T) {
+	a, sub, h := streamTestApp(t)
+	a.artifactsDir = t.TempDir()
+	writeArtifactFixture(t, a, sub)
+
+	code, body := getJSON(t, h, "/api/sessions/s1/artifacts")
+	if code != http.StatusOK {
+		t.Fatalf("code = %d", code)
+	}
+	arts, _ := body["artifacts"].([]any)
+	if len(arts) != 2 {
+		t.Fatalf("artifacts = %v", body["artifacts"])
+	}
+	first, _ := arts[0].(map[string]any)
+	if first["id"] != "tc1" {
+		t.Fatalf("declared id = %v, want the toolCall block id", first["id"])
+	}
+}
+
+// Hiding archives instead of destroying: a declared artifact's bytes
+// park under the session's archived/ folder beside a zero-byte marker,
+// and a workdir file moves into _artifacts/archive/ — the same folder
+// herdr-limon's artifacts mod lists, so one move hides the row on both
+// surfaces. Nothing is ever unlinked by the phone.
+func TestAPIArtifactHide(t *testing.T) {
+	a, sub, h := streamTestApp(t)
+	a.artifactsDir = t.TempDir()
+	writeArtifactFixture(t, a, sub)
+
+	// Declared html: bytes park, marker lands, the row leaves the list.
+	code, body := postJSON(t, h, "/api/sessions/s1/artifacts/hide", `{"id":"tc1"}`)
+	if code != http.StatusOK || body["ok"] != true {
+		t.Fatalf("hide code = %d body = %v", code, body)
+	}
+	if _, err := os.Stat(filepath.Join(a.artifactsDir, "s1", "dashboard-ab12.html")); !os.IsNotExist(err) {
+		t.Fatalf("served copy still in place: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(a.artifactsDir, "s1", "archived", "dashboard-ab12.html")); err != nil {
+		t.Fatalf("parked copy missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(a.artifactsDir, "s1", "archived", "tc1")); err != nil {
+		t.Fatalf("marker missing: %v", err)
+	}
+	code, body = getJSON(t, h, "/api/sessions/s1/artifacts")
+	arts, _ := body["artifacts"].([]any)
+	if code != http.StatusOK || len(arts) != 1 {
+		t.Fatalf("after hide: code = %d arts = %v", code, body["artifacts"])
+	}
+
+	// Declared markdown: no stored bytes, the marker alone hides it.
+	if code, _ := postJSON(t, h, "/api/sessions/s1/artifacts/hide", `{"id":"tc2"}`); code != http.StatusOK {
+		t.Fatalf("markdown hide code = %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(a.artifactsDir, "s1", "archived", "tc2")); err != nil {
+		t.Fatalf("markdown marker missing: %v", err)
+	}
+	_, body = getJSON(t, h, "/api/sessions/s1/artifacts")
+	if arts, _ := body["artifacts"].([]any); len(arts) != 0 {
+		t.Fatalf("list after both hides = %v", body["artifacts"])
+	}
+
+	// Unknown ids and sessions fail closed.
+	if code, _ := postJSON(t, h, "/api/sessions/s1/artifacts/hide", `{"id":"nope"}`); code != http.StatusNotFound {
+		t.Fatalf("unknown id code = %d, want 404", code)
+	}
+	if code, _ := postJSON(t, h, "/api/sessions/zz/artifacts/hide", `{"id":"tc1"}`); code != http.StatusNotFound {
+		t.Fatalf("unknown session code = %d, want 404", code)
+	}
+}
+
+func TestAPIArtifactHideFsMovesToArchive(t *testing.T) {
+	a, sub, h := streamTestApp(t)
+	a.artifactsDir = t.TempDir()
+	workdir := fsFixtureDir(t)
+	fsSession(t, sub, workdir)
+
+	// Top-level fs row: the real file moves under _artifacts/archive/.
+	if code, _ := postJSON(t, h, "/api/sessions/s2/artifacts/hide", `{"id":"fs:report.html"}`); code != http.StatusOK {
+		t.Fatalf("fs hide code = %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(workdir, "_artifacts", "report.html")); !os.IsNotExist(err) {
+		t.Fatalf("fs file still listed location: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(workdir, "_artifacts", "archive", "report.html")); err != nil {
+		t.Fatalf("archived copy missing: %v", err)
+	}
+
+	// Nested fs row: the archive mirrors the subpath.
+	if code, _ := postJSON(t, h, "/api/sessions/s2/artifacts/hide", `{"id":"fs:shots/a.png"}`); code != http.StatusOK {
+		t.Fatalf("nested fs hide code = %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(workdir, "_artifacts", "archive", "shots", "a.png")); err != nil {
+		t.Fatalf("nested archived copy missing: %v", err)
+	}
+
+	// The archive folder is neither listed nor served.
+	_, body := getJSON(t, h, "/api/sessions/s2/artifacts")
+	arts, _ := body["artifacts"].([]any)
+	for _, raw := range arts {
+		m, _ := raw.(map[string]any)
+		if t0, _ := m["title"].(string); strings.HasPrefix(t0, "archive") {
+			t.Fatalf("archive leaked into the list: %v", m)
+		}
+	}
+	if len(arts) != 2 {
+		t.Fatalf("artifacts = %v, want the two remaining rows", body["artifacts"])
+	}
+	if code := getRes(t, h, "/api/sessions/s2/artifacts/fs/archive/report.html").Code; code != http.StatusNotFound {
+		t.Fatalf("archived file served, code = %d, want 404", code)
+	}
+
+	// A ref the archive never held stays refused.
+	if code, _ := postJSON(t, h, "/api/sessions/s2/artifacts/hide", `{"id":"fs:missing.md"}`); code != http.StatusNotFound {
+		t.Fatalf("missing fs id code = %d, want 404", code)
 	}
 }
