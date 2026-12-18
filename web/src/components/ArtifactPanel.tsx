@@ -1,3 +1,4 @@
+import { Dialog, DialogButton } from "konsta/react";
 import { useEffect, useRef, useState } from "react";
 import { type Artifact, artifactFileUrl, artifactFsFileUrl } from "../api";
 import { type ArtifactFilter, filterByKind } from "../artifacts";
@@ -287,38 +288,33 @@ export function ArtifactPanel({
 					)}
 				</div>
 			)}
-			{pending && view.s === "list" && (
-				<div
-					role="alertdialog"
-					aria-label={`Delete ${pending.art.title}`}
-					className="flex items-center gap-2 border-t border-base-content/8 px-3.5 py-2"
-				>
-					<span className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
-						Delete “{pending.art.title}”?
-					</span>
-					<button
-						type="button"
-						className="press-scale rounded-lg px-3 py-1.5 text-[12.5px] text-muted active:bg-base-300/60"
-						onClick={() => setPending(null)}
-					>
-						Keep
-					</button>
-					<button
-						type="button"
-						disabled={deleting}
-						className="press-scale rounded-lg bg-error/15 px-3 py-1.5 text-[12.5px] font-medium text-error active:bg-error/25 disabled:opacity-50"
-						onClick={async () => {
-							if (!onDeleteArtifact) return;
-							setDeleting(true);
-							const ok = await onDeleteArtifact(pending.id);
-							setDeleting(false);
-							if (ok) setPending(null);
-						}}
-					>
-						{deleting ? "Deleting…" : "Delete"}
-					</button>
-				</div>
-			)}
+			<Dialog
+				opened={!!pending}
+				onBackdropClick={() => {
+					if (!deleting) setPending(null);
+				}}
+				title={pending ? `Delete “${pending.art.title}”?` : ""}
+				buttons={
+					<>
+						<DialogButton onClick={() => setPending(null)}>Cancel</DialogButton>
+						<DialogButton
+							disabled={deleting}
+							className="!text-error"
+							onClick={async () => {
+								if (!pending || !onDeleteArtifact) return;
+								setDeleting(true);
+								const ok = await onDeleteArtifact(pending.id);
+								setDeleting(false);
+								if (ok) setPending(null);
+							}}
+						>
+							OK
+						</DialogButton>
+					</>
+				}
+			>
+				The artifact is archived; nothing is deleted from disk.
+			</Dialog>
 			{arts !== null && view.s === "artifact" && (
 				<ArtifactViewer
 					sessionKey={sessionKey}

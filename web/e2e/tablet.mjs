@@ -245,27 +245,29 @@ test("phone viewport deletes an artifact from the sheet with a confirm", async (
 	);
 	await page.tap('button[aria-label="Delete Fixture link"]');
 	await page.waitFor(
-		"document.querySelector('[role=alertdialog][aria-label=\"Delete Fixture link\"]')",
-		"confirm bar arms",
+		"!document.querySelector('.k-dialog')?.className.includes('invisible')",
+		"confirm dialog opens",
 	);
-	// Keep leaves the row alone.
-	await page.tapText("Keep", "[role=alertdialog] button", false);
+	// Cancel leaves the row alone.
+	await page.tapText("Cancel", ".k-dialog button", false);
 	await eventually(
 		async () =>
-			(await page.evaluate("document.querySelector('[role=alertdialog]') === null")) === true,
-		"Keep disarms the bar",
+			(await page.evaluate(
+				"document.querySelector('.k-dialog')?.className.includes('invisible') === true",
+			)) === true,
+		"Cancel closes the dialog",
 	);
 	assert.ok(
 		(await panelProbe()).panelRows === 4,
-		`row survives Keep (${JSON.stringify(await panelProbe())})`,
+		`row survives Cancel (${JSON.stringify(await panelProbe())})`,
 	);
 
 	await page.tap('button[aria-label="Delete Fixture link"]');
 	await page.waitFor(
-		"document.querySelector('[role=alertdialog][aria-label=\"Delete Fixture link\"]')",
-		"confirm bar arms again",
+		"!document.querySelector('.k-dialog')?.className.includes('invisible')",
+		"confirm dialog opens again",
 	);
-	await page.tapText("Delete", "[role=alertdialog] button", false);
+	await page.tapText("OK", ".k-dialog button", false);
 	await eventually(
 		async () => (await panelProbe()).panelRows === 3,
 		"deleted row leaves the sheet",
