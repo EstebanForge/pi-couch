@@ -24,7 +24,7 @@ import { navigate, useSheetBack } from "../nav";
 import { type PushState, pushState, togglePush } from "../push";
 import { isUnread, loadSeen, markSeen, type SeenState } from "../seen";
 import { splitDriven, useSessions } from "../state/sessions";
-import { isWaiting, STATUS_DOT } from "../status";
+import { isEnded, isWaiting, STATUS_DOT } from "../status";
 
 const LIST_WINDOW = 10;
 const WINDOW_STEP = 10;
@@ -148,7 +148,9 @@ export default function HomeList() {
 				index={index}
 				home={home}
 				title={title}
-				unread={isUnread(seen, s.path, Date.parse(s.mtime))}
+				// An ended session cannot react to its new content, so the
+				// unread dot is only for live agents.
+				unread={!isEnded(st) && isUnread(seen, s.path, Date.parse(s.mtime))}
 				// Now, not the list's mtime: a write that landed while the
 				// list sat open was not seen either.
 				onOpened={() => markSeen(seen, s.path, Date.now())}

@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { isWaiting, STATUS_DOT } from "./status";
+import { isEnded, isWaiting, STATUS_DOT } from "./status";
+
+describe("isEnded", () => {
+	it("only unknown counts as ended", () => {
+		expect(isEnded("unknown")).toBe(true);
+		expect(isEnded("")).toBe(true);
+	});
+	it("a live agent is never ended, even between turns", () => {
+		for (const s of ["working", "blocked", "idle", "done"]) {
+			expect(isEnded(s)).toBe(false);
+		}
+	});
+});
 
 describe("isWaiting", () => {
 	it("marks working and blocked as waiting", () => {
