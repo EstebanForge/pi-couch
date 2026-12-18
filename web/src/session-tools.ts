@@ -63,3 +63,8 @@ export const TOOLS: Tool[] = [
 
 export const toolEnabled = (t: Tool, status: string): boolean =>
 	!t.disabled && (!t.enabled || t.enabled(status));
+
+/** Two-column action grid: an odd tool count leaves the last button
+ * stranded at half width, so it takes the whole row. */
+export const spansFullRow = (index: number, count: number): boolean =>
+	count % 2 === 1 && index === count - 1;

@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { TOOLS, toolEnabled } from "../session-tools";
+import { spansFullRow, TOOLS, toolEnabled } from "../session-tools";
 import { orderKeys, QUICK_KEYS } from "./quick-keys";
+
+describe("spansFullRow", () => {
+	it("an odd grid strands its last button, so it takes the whole row", () => {
+		expect(spansFullRow(6, 7)).toBe(true);
+	});
+	it("even grids pair every button", () => {
+		expect(spansFullRow(5, 6)).toBe(false);
+		expect(spansFullRow(6, 6)).toBe(false);
+	});
+	it("mid-list odd indexes stay half width", () => {
+		expect(spansFullRow(2, 7)).toBe(false);
+	});
+});
 
 describe("orderKeys", () => {
 	it("keeps the default order when nothing is stored", () => {

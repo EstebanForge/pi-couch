@@ -51,7 +51,7 @@ import { navigate, useSheetBack } from "../nav";
 import { prefKey, readPref, writePref } from "../prefs";
 import { rewindErrorCopy, rewindOffer } from "../rewind";
 import { loadSeen, markSeen } from "../seen";
-import { TOOLS, toolEnabled } from "../session-tools";
+import { spansFullRow, TOOLS, toolEnabled } from "../session-tools";
 import { useSessions } from "../state/sessions";
 import {
 	addPending,
@@ -1608,7 +1608,7 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 					</div>
 
 					<div className="grid grid-cols-2 gap-2 pb-2">
-						{TOOLS.map((t) => {
+						{TOOLS.map((t, i) => {
 							const enabled = toolEnabled(t, state.status);
 							const isDangerous = t.id === "close" || t.id === "stop";
 							const isSearchActive = t.id === "search" && query !== null;
@@ -1627,6 +1627,8 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 										else if (t.href) navigate(t.href(sessionKey), { dir: "side" });
 									}}
 									className={`press-scale flex min-h-[50px] items-center justify-between rounded-2xl border px-3.5 py-2.5 text-left transition-all ${
+										spansFullRow(i, TOOLS.length) ? "col-span-2 " : ""
+									}${
 										!enabled
 											? "border-base-content/5 bg-base-300/20 text-muted/30"
 											: isDangerous
