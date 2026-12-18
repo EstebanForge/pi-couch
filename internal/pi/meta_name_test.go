@@ -43,7 +43,9 @@ func TestMetaSessionNameLatestWins(t *testing.T) {
 	}
 }
 
-func TestMetaAutoNameWindowWins(t *testing.T) {
+// A pi-auto-name entry carries a short windowName; the session_info name
+// stays canonical because pi and herdr both display it.
+func TestMetaAutoNameWindowIgnored(t *testing.T) {
 	dir := t.TempDir()
 	sub := filepath.Join(dir, "sess")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
@@ -59,8 +61,8 @@ func TestMetaAutoNameWindowWins(t *testing.T) {
 	if !ok {
 		t.Fatal("meta not found")
 	}
-	if meta.Name != "Baluard Review Map" {
-		t.Fatalf("name = %q, want the auto-namer's short window name", meta.Name)
+	if meta.Name != "Create Docs Map To Drive Full Adversarial Review Of Baluard" {
+		t.Fatalf("name = %q, want the session_info name", meta.Name)
 	}
 }
 

@@ -359,16 +359,8 @@ func (ix *Index) parse(path, key string, st os.FileInfo) (SessionMeta, bool) {
 					meta.Todos = withoutExpiredTodos(td.Tasks, expiredTodoIDs)
 				}
 			}
-			// pi's auto-namer labels the window with a short name; pi and
-			// herdr display it instead of the long session_info name.
-			if e.CustomType == "pi-auto-name" && len(e.Data) > 0 {
-				var an struct {
-					WindowName string `json:"windowName"`
-				}
-				if json.Unmarshal(e.Data, &an) == nil && an.WindowName != "" {
-					meta.Name = an.WindowName
-				}
-			}
+			// pi-auto-name's short windowName is provenance only; pi and
+			// herdr both show the session_info name.
 		case "message":
 			m := e.Message
 			if m == nil {
