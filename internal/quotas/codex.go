@@ -119,10 +119,11 @@ func fetchCodexQuota(client *http.Client) ProviderQuota {
 			label = "Daily"
 		}
 		q.Windows = append(q.Windows, WindowQuota{
-			Label:    label,
-			Percent:  pw.UsedPercent,
-			Unit:     "%",
-			ResetsAt: now.Add(time.Duration(pw.ResetAfterSeconds) * time.Second),
+			Label:         label,
+			Percent:       pw.UsedPercent,
+			Unit:          "%",
+			ResetsAt:      now.Add(time.Duration(pw.ResetAfterSeconds) * time.Second),
+			PeriodSeconds: pw.LimitWindowSeconds,
 		})
 	}
 
@@ -133,10 +134,11 @@ func fetchCodexQuota(client *http.Client) ProviderQuota {
 			label = "Monthly"
 		}
 		q.Windows = append(q.Windows, WindowQuota{
-			Label:    label,
-			Percent:  sw.UsedPercent,
-			Unit:     "%",
-			ResetsAt: now.Add(time.Duration(sw.ResetAfterSeconds) * time.Second),
+			Label:         label,
+			Percent:       sw.UsedPercent,
+			Unit:          "%",
+			ResetsAt:      now.Add(time.Duration(sw.ResetAfterSeconds) * time.Second),
+			PeriodSeconds: sw.LimitWindowSeconds,
 		})
 	}
 

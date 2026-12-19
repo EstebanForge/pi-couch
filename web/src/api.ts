@@ -682,6 +682,7 @@ export type WindowQuota = {
 	limit?: number;
 	unit: string;
 	resets_at?: string;
+	period_seconds?: number;
 	remaining?: string;
 };
 

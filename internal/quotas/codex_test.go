@@ -57,6 +57,9 @@ func TestCodexFetchSendsAccountID(t *testing.T) {
 	if q.Windows[0].Label != "Session" || q.Windows[1].Label != "Weekly" {
 		t.Fatalf("labels = %q, %q; want Session, Weekly", q.Windows[0].Label, q.Windows[1].Label)
 	}
+	if q.Windows[0].PeriodSeconds != 18000 || q.Windows[1].PeriodSeconds != 604800 {
+		t.Fatalf("periods = %d, %d; want the API window lengths", q.Windows[0].PeriodSeconds, q.Windows[1].PeriodSeconds)
+	}
 }
 
 // A free-plan account answers a single 30-day primary window

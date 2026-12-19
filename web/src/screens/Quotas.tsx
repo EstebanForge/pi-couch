@@ -4,6 +4,7 @@ import { FaChevronLeft, FaGaugeHigh } from "../components/fa";
 import { Spinner } from "../components/Spinner";
 import SystemMetrics from "../components/SystemMetrics";
 import { relTime, untilTime } from "../fmt";
+import { type PaceProjection, paceTooltip, projectPace } from "../pace";
 import { prefKey, readPref, writePref } from "../prefs";
 
 const QUOTAS_STORE = prefKey("quotas");
@@ -245,17 +246,33 @@ export function ProviderCard({ provider }: { provider: ProviderQuota }) {
 function WindowRow({ window }: { window: WindowQuota }) {
 	const used = Math.min(Math.max(window.percent, 0), 100);
 	// The whole row speaks "remaining": bar and number both start at
-	// 100 and drain as the window is consumed; color thresholds still
-	// key on usage.
+	// 100 and drain as the window is consumed.
 	const left = 100 - used;
-	const isHigh = used >= 80;
-	const isCritical = used >= 95;
+	const pace = projectPace(window, Date.now());
+	const paceVisible =
+		pace.severity === "close" || pace.severity === "runningOut" || pace.severity === "spent";
+	// Bar color keys on pace when a projection exists: a fast burn
+	// warns before raw usage crosses the static thresholds. Healthy
+	// pace demotes a bar that raw usage alone would mark orange.
+	const isHigh = pace.severity === "close" || (pace.severity === "level" && used >= 80);
+	const isCritical =
+		pace.severity === "runningOut" ||
+		pace.severity === "spent" ||
+		(pace.severity === "level" && used >= 95);
 
 	const barColor = isCritical ? "bg-error" : isHigh ? "bg-warning" : "bg-primary";
 	const resetFormatted =
 		window.resets_at && new Date(window.resets_at).getFullYear() > 2000
 			? untilTime(window.resets_at)
 			: "";
+	const paceText = paceLabel(pace);
+	// Even-pace position on the draining bar: the fill edge should sit
+	// on the tick when consumption rides at an even rate; below it
+	// means burning fast.
+	const tickPercent =
+		paceVisible && pace.evenPacePercent !== null
+			? Math.min(99.5, Math.max(0.5, 100 - pace.evenPacePercent))
+			: null;
 
 	return (
 		<div className="flex flex-col gap-1.5">
@@ -274,17 +291,53 @@ function WindowRow({ window }: { window: WindowQuota }) {
 			</div>
 
 			{/* Progress track: the bar shows what is LEFT, starting full
-				and depleting as usage climbs; color still tracks usage. */}
-			<div className="h-2 w-full overflow-hidden rounded-full bg-base-300">
-				<div
-					className={`h-full rounded-full transition-all duration-500 ${barColor}`}
-					style={{ width: `${left}%` }}
-				/>
+				and depleting as usage climbs; color tracks pace. */}
+			<div className="relative h-2 w-full">
+				<div className="absolute inset-0 overflow-hidden rounded-full bg-base-300">
+					<div
+						className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+						style={{ width: `${left}%` }}
+					/>
+				</div>
+				{tickPercent !== null && (
+					<span
+						aria-hidden="true"
+						className="absolute top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-base-content/70"
+						style={{ left: `${tickPercent}%` }}
+					/>
+				)}
 			</div>
 
-			{resetFormatted && (
-				<div className="text-right text-[11px] text-muted">Resets {resetFormatted}</div>
+			{(paceText || resetFormatted) && (
+				<div className="flex items-baseline justify-between text-[11px] text-muted">
+					{paceText && (
+						<span className={isCritical ? "font-medium text-error" : "font-medium text-warning"}>
+							{paceText}
+						</span>
+					)}
+					{resetFormatted && <span className="ml-auto">Resets {resetFormatted}</span>}
+				</div>
 			)}
 		</div>
 	);
+}
+
+// paceLabel renders the same chip QuotaGauge shows next to the meter:
+// a run-out countdown once the burn projects past 100, the spare
+// margin on a close pace, and nothing on a healthy one.
+function paceLabel(pace: PaceProjection): string {
+	switch (pace.severity) {
+		case "spent":
+			return "Limit reached";
+		case "runningOut":
+			return pace.runOutAt !== null
+				? `Limit ${untilTime(new Date(pace.runOutAt).toISOString())}`
+				: (paceTooltip(pace) ?? "");
+		case "close": {
+			const spare = Math.max(1, Math.round(100 - (pace.projectedUsedPercent ?? 100)));
+			return `~${spare}% spare`;
+		}
+		default:
+			return "";
+	}
 }

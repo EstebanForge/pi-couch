@@ -36,4 +36,10 @@ func TestFetchZaiQuotaOrdersTokensFirst(t *testing.T) {
 	if !strings.Contains(q.Windows[1].Remaining, "61") {
 		t.Fatalf("search remaining = %q, want the 61 count", q.Windows[1].Remaining)
 	}
+	if q.Windows[0].PeriodSeconds != 5*3600 {
+		t.Fatalf("tokens period = %d, want 5h", q.Windows[0].PeriodSeconds)
+	}
+	if q.Windows[1].PeriodSeconds != 0 {
+		t.Fatalf("search period = %d, want 0 (unknown cycle)", q.Windows[1].PeriodSeconds)
+	}
 }

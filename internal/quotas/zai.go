@@ -93,12 +93,17 @@ func fetchZaiQuotaAt(client *http.Client, url string) ProviderQuota {
 			} else if l.Remaining > 0 {
 				remaining = fmt.Sprintf("%d left", l.Remaining)
 			}
+			period := int64(0)
+			if isTokens {
+				period = 5 * 3600
+			}
 			q.Windows = append(q.Windows, WindowQuota{
-				Label:     label,
-				Percent:   float64(l.Percentage),
-				Unit:      "%",
-				ResetsAt:  resets,
-				Remaining: remaining,
+				Label:         label,
+				Percent:       float64(l.Percentage),
+				Unit:          "%",
+				ResetsAt:      resets,
+				PeriodSeconds: period,
+				Remaining:     remaining,
 			})
 		}
 	}

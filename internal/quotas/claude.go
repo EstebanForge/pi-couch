@@ -78,24 +78,27 @@ func fetchClaudeQuota(client *http.Client) ProviderQuota {
 	// when the API provides one; the UI hides empty reset labels.
 	if t5, err := time.Parse(time.RFC3339Nano, u.FiveHour.ResetsAt); err == nil {
 		q.Windows = append(q.Windows, WindowQuota{
-			Label:    "Session (5h)",
-			Percent:  u.FiveHour.Utilization,
-			Unit:     "%",
-			ResetsAt: t5,
+			Label:         "Session (5h)",
+			Percent:       u.FiveHour.Utilization,
+			Unit:          "%",
+			ResetsAt:      t5,
+			PeriodSeconds: 5 * 3600,
 		})
 	} else {
 		q.Windows = append(q.Windows, WindowQuota{
-			Label:   "Session (5h)",
-			Percent: u.FiveHour.Utilization,
-			Unit:    "%",
+			Label:         "Session (5h)",
+			Percent:       u.FiveHour.Utilization,
+			Unit:          "%",
+			PeriodSeconds: 5 * 3600,
 		})
 	}
 	if t7, err := time.Parse(time.RFC3339Nano, u.SevenDay.ResetsAt); err == nil {
 		q.Windows = append(q.Windows, WindowQuota{
-			Label:    "Weekly",
-			Percent:  u.SevenDay.Utilization,
-			Unit:     "%",
-			ResetsAt: t7,
+			Label:         "Weekly",
+			Percent:       u.SevenDay.Utilization,
+			Unit:          "%",
+			ResetsAt:      t7,
+			PeriodSeconds: 7 * 24 * 3600,
 		})
 	} else {
 		q.Windows = append(q.Windows, WindowQuota{

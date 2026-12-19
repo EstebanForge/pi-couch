@@ -105,10 +105,11 @@ func fetchMinimaxQuotaAt(client *http.Client, url string) ProviderQuota {
 				resetWeekly = time.UnixMilli(m.WeeklyEndTime)
 			}
 			q.Windows = append(q.Windows, WindowQuota{
-				Label:    "Weekly",
-				Percent:  usedWeekly,
-				Unit:     "%",
-				ResetsAt: resetWeekly,
+				Label:         "Weekly",
+				Percent:       usedWeekly,
+				Unit:          "%",
+				ResetsAt:      resetWeekly,
+				PeriodSeconds: 7 * 24 * 3600,
 			})
 			break
 		}

@@ -128,10 +128,11 @@ func parseAgyCLIQuota(raw []byte) []WindowQuota {
 			continue
 		}
 		windows = append(windows, WindowQuota{
-			Label:    agyLabel(fields[0], fields[1]),
-			Percent:  100.0 - remaining,
-			Unit:     "%",
-			ResetsAt: agyResetTime(fields[3]),
+			Label:         agyLabel(fields[0], fields[1]),
+			Percent:       100.0 - remaining,
+			Unit:          "%",
+			ResetsAt:      agyResetTime(fields[3]),
+			PeriodSeconds: agyPeriod(fields[1]),
 		})
 	}
 	return windows
@@ -163,6 +164,19 @@ func agyResetTime(raw string) time.Time {
 		return ts
 	}
 	return time.Time{}
+}
+
+// agyPeriod reads the window length off the row's window name, so the
+// client can project consumption pace against the window start.
+func agyPeriod(window string) int64 {
+	switch {
+	case strings.Contains(window, "Weekly"):
+		return 7 * 24 * 3600
+	case strings.Contains(window, "Five Hour"):
+		return 5 * 3600
+	default:
+		return 0
+	}
 }
 
 func agyShortName(name string) string {

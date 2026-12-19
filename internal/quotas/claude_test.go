@@ -89,6 +89,9 @@ func TestClaudeFetchKeepsInactiveSessionWindow(t *testing.T) {
 	if q.Windows[0].Label != "Session (5h)" || !q.Windows[0].ResetsAt.IsZero() {
 		t.Fatalf("session window = %+v, want Session (5h) with no reset time", q.Windows[0])
 	}
+	if q.Windows[0].PeriodSeconds != 5*3600 || q.Windows[1].PeriodSeconds != 7*24*3600 {
+		t.Fatalf("periods = %d, %d; want 5h and 7d", q.Windows[0].PeriodSeconds, q.Windows[1].PeriodSeconds)
+	}
 	if q.Windows[1].Label != "Weekly" || q.Windows[1].Percent != 4.0 {
 		t.Fatalf("weekly window = %+v, want Weekly at 4", q.Windows[1])
 	}

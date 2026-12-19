@@ -25,11 +25,12 @@ func TestParseAgyCLIQuota(t *testing.T) {
 		label  string
 		used   float64
 		resets string
+		period int64
 	}{
-		{"Gemini weekly", 41, "2026-12-08T10:48:06Z"},
-		{"Gemini 5h", 20, "2026-12-02T20:28:26Z"},
-		{"Claude/GPT weekly", 0, ""},
-		{"Claude/GPT 5h", 0, ""},
+		{"Gemini weekly", 41, "2026-12-08T10:48:06Z", 7 * 24 * 3600},
+		{"Gemini 5h", 20, "2026-12-02T20:28:26Z", 5 * 3600},
+		{"Claude/GPT weekly", 0, "", 7 * 24 * 3600},
+		{"Claude/GPT 5h", 0, "", 5 * 3600},
 	}
 	for i, w := range want {
 		got := windows[i]
@@ -45,6 +46,9 @@ func TestParseAgyCLIQuota(t *testing.T) {
 		}
 		if !got.ResetsAt.Equal(wantReset) {
 			t.Errorf("windows[%d] resets = %v, want %v", i, got.ResetsAt, wantReset)
+		}
+		if got.PeriodSeconds != w.period {
+			t.Errorf("windows[%d] period = %d, want %d", i, got.PeriodSeconds, w.period)
 		}
 	}
 }

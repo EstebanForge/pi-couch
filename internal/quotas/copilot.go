@@ -110,13 +110,14 @@ func fetchCopilotQuota(client *http.Client) ProviderQuota {
 		used := prem.Entitlement - prem.Remaining
 		pct := 100.0 - prem.PercentRemaining
 		q.Windows = append(q.Windows, WindowQuota{
-			Label:     "Premium requests remaining",
-			Percent:   pct,
-			Used:      used,
-			Limit:     prem.Entitlement,
-			Unit:      "requests",
-			ResetsAt:  resetTime,
-			Remaining: fmt.Sprintf("%.0f / %.0f", prem.Remaining, prem.Entitlement),
+			Label:         "Premium requests remaining",
+			Percent:       pct,
+			Used:          used,
+			Limit:         prem.Entitlement,
+			Unit:          "requests",
+			ResetsAt:      resetTime,
+			PeriodSeconds: 30 * 24 * 3600,
+			Remaining:     fmt.Sprintf("%.0f / %.0f", prem.Remaining, prem.Entitlement),
 		})
 	}
 

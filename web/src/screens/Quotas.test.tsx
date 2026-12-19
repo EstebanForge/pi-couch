@@ -50,6 +50,81 @@ describe("ProviderCard", () => {
 		expect(html).toContain("Session remaining (5h)");
 	});
 
+	const pacedWindow = (percent: number) => ({
+		label: "Session (5h)",
+		percent,
+		unit: "%",
+		period_seconds: 5 * 3600,
+		resets_at: new Date(Date.now() + 2.5 * 3600_000).toISOString(),
+	});
+
+	it("warns in the label when the burn projects past 100", () => {
+		const html = renderToString(
+			<ProviderCard
+				provider={{
+					id: "claude",
+					name: "Claude",
+					plan: "Pro",
+					updated_at: "2026-10-29T00:00:00Z",
+					windows: [pacedWindow(60)],
+				}}
+			/>,
+		);
+		expect(html).toContain("Limit in");
+		expect(html).toContain("bg-error");
+	});
+
+	it("marks a close pace as spare with a tick on the bar", () => {
+		const html = renderToString(
+			<ProviderCard
+				provider={{
+					id: "claude",
+					name: "Claude",
+					plan: "Pro",
+					updated_at: "2026-10-29T00:00:00Z",
+					windows: [pacedWindow(46)],
+				}}
+			/>,
+		);
+		expect(html).toContain("~8% spare");
+		expect(html).toContain("bg-warning");
+		// even pace sits at 50% of the window: tick marker at 50% left
+		expect(html).toContain("left:50%");
+	});
+
+	it("keeps a healthy pace quiet and on the primary color", () => {
+		const html = renderToString(
+			<ProviderCard
+				provider={{
+					id: "claude",
+					name: "Claude",
+					plan: "Pro",
+					updated_at: "2026-10-29T00:00:00Z",
+					windows: [pacedWindow(30)],
+				}}
+			/>,
+		);
+		expect(html).toContain("bg-primary");
+		expect(html).not.toContain("spare");
+		expect(html).not.toContain("Limit");
+	});
+
+	it("reads Limit reached once the window is spent", () => {
+		const html = renderToString(
+			<ProviderCard
+				provider={{
+					id: "claude",
+					name: "Claude",
+					plan: "Pro",
+					updated_at: "2026-10-29T00:00:00Z",
+					windows: [pacedWindow(100)],
+				}}
+			/>,
+		);
+		expect(html).toContain("Limit reached");
+		expect(html).toContain("bg-error");
+	});
+
 	it("shows a future reset as a countdown, not as 'Resets now'", () => {
 		const html = renderToString(
 			<ProviderCard
