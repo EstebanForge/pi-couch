@@ -50,6 +50,29 @@ describe("ProviderCard", () => {
 		expect(html).toContain("Session remaining (5h)");
 	});
 
+	it("shows a future reset as a countdown, not as 'Resets now'", () => {
+		const html = renderToString(
+			<ProviderCard
+				provider={{
+					id: "claude",
+					name: "Claude",
+					plan: "Pro",
+					updated_at: "2026-10-29T00:00:00Z",
+					windows: [
+						{
+							label: "Session (5h)",
+							percent: 21,
+							unit: "%",
+							resets_at: new Date(Date.now() + 6 * 3600_000).toISOString(),
+						},
+					],
+				}}
+			/>,
+		);
+		expect(html).toContain("in 6h");
+		expect(html).not.toContain("Resets now");
+	});
+
 	it("orders antigravity windows in the preferred interleaved order", () => {
 		const html = renderToString(
 			<ProviderCard

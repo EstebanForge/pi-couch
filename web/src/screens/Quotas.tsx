@@ -3,7 +3,7 @@ import { getQuotas, type ProviderQuota, type QuotasSnapshot, type WindowQuota } 
 import { FaChevronLeft, FaGaugeHigh } from "../components/fa";
 import { Spinner } from "../components/Spinner";
 import SystemMetrics from "../components/SystemMetrics";
-import { relTime } from "../fmt";
+import { relTime, untilTime } from "../fmt";
 import { prefKey, readPref, writePref } from "../prefs";
 
 const QUOTAS_STORE = prefKey("quotas");
@@ -254,7 +254,7 @@ function WindowRow({ window }: { window: WindowQuota }) {
 	const barColor = isCritical ? "bg-error" : isHigh ? "bg-warning" : "bg-primary";
 	const resetFormatted =
 		window.resets_at && new Date(window.resets_at).getFullYear() > 2000
-			? relTime(window.resets_at)
+			? untilTime(window.resets_at)
 			: "";
 
 	return (
