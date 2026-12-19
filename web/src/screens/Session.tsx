@@ -1268,7 +1268,7 @@ export default function SessionScreen({ sessionKey }: { sessionKey: string }) {
 			{/* Left column: everything the phone screen shows. At md+ with
 			    the artifacts panel open it shares the row with the panel. */}
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<header className="header-glass flex h-12 shrink-0 items-center gap-1.5 border-b border-base-content/8 px-1.5 shadow-surface-sm">
+				<header className="header-glass flex h-12 shrink-0 items-center gap-3 border-b border-base-content/8 pl-1.5 pr-3 shadow-surface-sm">
 					<button
 						type="button"
 						onClick={() => history.back()}
