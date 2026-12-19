@@ -88,8 +88,11 @@ describe("ProviderCard", () => {
 		);
 		expect(html).toContain("~8% spare");
 		expect(html).toContain("bg-warning");
-		// even pace sits at 50% of the window: tick marker at 50% left
-		expect(html).toContain("left:50%");
+		// even pace sits at 50% of the window. Fixture and render read
+		// Date.now() independently, so allow millisecond drift.
+		const tick = /left:([\d.]+)%/.exec(html);
+		if (!tick) throw new Error("pace tick missing");
+		expect(Math.abs(Number.parseFloat(tick[1]) - 50)).toBeLessThan(0.1);
 	});
 
 	it("keeps a healthy pace quiet and on the primary color", () => {
