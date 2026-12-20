@@ -734,6 +734,11 @@ test("back from a zoomed artifact image closes only the lightbox", async () => {
 		`${sheet} && !document.body.innerText.includes('1 / 2')`,
 		"detail back still lands on the list",
 	);
+	await page.evaluate("history.back()");
+	await page.waitFor(
+		`!document.querySelector('aside[aria-label="Artifacts panel"]') && location.pathname === '/sessions/demo' && !!document.querySelector('textarea')`,
+		"third back closes the sheet onto the chat",
+	);
 });
 
 test("changes diff and comment sheet back out one layer at a time", async () => {
