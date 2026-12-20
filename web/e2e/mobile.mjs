@@ -735,3 +735,39 @@ test("back from a zoomed artifact image closes only the lightbox", async () => {
 		"detail back still lands on the list",
 	);
 });
+
+test("changes diff and comment sheet back out one layer at a time", async () => {
+	fixture.reset();
+	await openSession();
+	await page.evaluate("localStorage.removeItem('pi-couch-repo:demo')");
+	await page.tap('button[aria-label="Changes"]');
+	await page.waitFor("document.body.innerText.includes('Pick a repository')", "repo picker");
+	await sleep(500);
+	await page.tapText("beta", "button", false);
+	await page.waitFor("document.body.innerText.includes('hello.txt')", "picked repo files");
+	await page.tapText("hello.txt", "button", false);
+	await page.waitFor("document.body.innerText.includes('new line')", "file diff open");
+	await page.tapText("new line", "button", false);
+	const commentSheetOpen = `(() => {
+		const el = document.querySelector('textarea[placeholder="Comment for this line…"]');
+		if (!el) return false;
+		const r = el.getBoundingClientRect();
+		return el.checkVisibility() && r.top >= 0 && r.bottom <= innerHeight;
+	})()`;
+	await page.waitFor(commentSheetOpen, "comment sheet open");
+	await page.evaluate("history.back()");
+	await page.waitFor(
+		`!(${commentSheetOpen}) && location.pathname === '/sessions/demo/changes' && document.body.innerText.includes('new line')`,
+		"first back closes only the comment sheet",
+	);
+	await page.evaluate("history.back()");
+	await page.waitFor(
+		"location.pathname === '/sessions/demo/changes' && !document.body.innerText.includes('new line') && document.body.innerText.includes('hello.txt')",
+		"second back returns from diff to the changes list",
+	);
+	await page.evaluate("history.back()");
+	await page.waitFor(
+		"location.pathname === '/sessions/demo' && !!document.querySelector('textarea')",
+		"third back returns from changes list to the chat",
+	);
+});

@@ -18,6 +18,7 @@ import { dropPick, loadPick, pickerMode, savePick } from "../changes-repos";
 import { FaXmark } from "../components/fa";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { relTime } from "../fmt";
+import { useSheetBack } from "../nav";
 import { connectStream } from "../stream";
 
 // Same key and shape the templ island used: drafts written there are
@@ -259,13 +260,14 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 	};
 
 	const rows = diff ? parseDiff(diff.diff) : [];
-	const back = openFile
-		? () => {
-				setOpenFile(null);
-				setDiff(null);
-				refresh(null);
-			}
-		: undefined;
+	const closeDiff = useCallback(() => {
+		setOpenFile(null);
+		setDiff(null);
+		refresh(null);
+	}, [refresh]);
+	// Back steps out one layer: comment sheet -> file diff -> changes list -> chat.
+	useSheetBack(openFile !== null, closeDiff);
+	useSheetBack(sheet !== null, () => setSheet(null));
 
 	return (
 		<div
@@ -281,7 +283,7 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 							? "pick a repository"
 							: "not a git repository"
 				}
-				onBack={back ?? (() => history.back())}
+				onBack={openFile ? closeDiff : () => history.back()}
 			/>
 
 			<main className="flex-1 px-3 pb-40">
