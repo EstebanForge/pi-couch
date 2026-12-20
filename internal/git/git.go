@@ -142,12 +142,93 @@ func numstat(ctx context.Context, repo string, staged bool) (map[string]int, map
 		args = append(args, "--cached")
 	}
 	out, err := run(ctx, repo, args...)
+	if err != nil {
+		return map[string]int{}, map[string]int{}, map[string]bool{}
+	}
+	return parseNumstatZ(out)
+}
+
+// Commit is one git log row for the history list.
+type Commit struct {
+	Hash    string `json:"hash"`
+	Short   string `json:"short"`
+	Author  string `json:"author"`
+	Time    int64  `json:"time"` // unix seconds, author date
+	Subject string `json:"subject"`
+}
+
+// ErrBadHash means a commit hash argument failed hex validation.
+var ErrBadHash = errors.New("git: invalid commit hash")
+
+// ValidCommitHash accepts 7..64 lowercase or uppercase hex characters so
+// commit arguments cannot be parsed as flags or arbitrary rev expressions.
+func ValidCommitHash(s string) bool {
+	if len(s) < 7 || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+// CommitFiles lists files changed in one commit with line counts. Root
+// commits include all added files; merges compare against the first parent.
+func CommitFiles(ctx context.Context, repo, hash string) ([]FileChange, error) {
+	if !ValidCommitHash(hash) {
+		return nil, ErrBadHash
+	}
+	nsOut, err := run(ctx, repo, "diff-tree", "--no-commit-id", "--name-status", "-r", "-z", "-M", "--root", "--first-parent", "-m", hash)
+	if err != nil {
+		return nil, err
+	}
+	numOut, err := run(ctx, repo, "diff-tree", "--no-commit-id", "--numstat", "-r", "-z", "-M", "--root", "--first-parent", "-m", hash)
+	if err != nil {
+		return nil, err
+	}
+	added, deleted, binary := parseNumstatZ(numOut)
+	var files []FileChange
+	fields := strings.Split(nsOut, "\x00")
+	for i := 0; i+1 < len(fields); {
+		status := fields[i]
+		if status == "" {
+			i++
+			continue
+		}
+		letter := status[:1]
+		path := fields[i+1]
+		i += 2
+		if (letter == "R" || letter == "C") && i < len(fields) {
+			path = fields[i]
+			i++
+		}
+		files = append(files, FileChange{
+			Path:    path,
+			Staged:  letter,
+			Added:   added[path],
+			Deleted: deleted[path],
+			Binary:  binary[path],
+		})
+	}
+	return files, nil
+}
+
+// CommitDiff returns the diff for one path inside a single commit.
+func CommitDiff(ctx context.Context, repo, hash, path string) (text string, truncated bool, err error) {
+	if !ValidCommitHash(hash) {
+		return "", false, ErrBadHash
+	}
+	args := []string{"show", "--no-ext-diff", "--no-textconv", "--root", "--first-parent", "-m", "--pretty=format:", hash, "--", path}
+	return runDiff(ctx, repo, args)
+}
+
+func parseNumstatZ(out string) (map[string]int, map[string]int, map[string]bool) {
 	added := map[string]int{}
 	deleted := map[string]int{}
 	bin := map[string]bool{}
-	if err != nil {
-		return added, deleted, bin
-	}
 	fields := strings.Split(out, "\x00")
 	for i := 0; i < len(fields); i++ {
 		parts := strings.Split(fields[i], "\t")
@@ -169,15 +250,6 @@ func numstat(ctx context.Context, repo string, staged bool) (map[string]int, map
 		deleted[path] = d
 	}
 	return added, deleted, bin
-}
-
-// Commit is one git log row for the history list.
-type Commit struct {
-	Hash    string `json:"hash"`
-	Short   string `json:"short"`
-	Author  string `json:"author"`
-	Time    int64  `json:"time"` // unix seconds, author date
-	Subject string `json:"subject"`
 }
 
 // Log lists commits newest first. An unborn branch (fresh init, no
@@ -237,6 +309,10 @@ func Diff(ctx context.Context, repo, path string, staged bool) (text string, tru
 		args = []string{"diff", "--cached", "--no-ext-diff", "--no-textconv", "--"}
 	}
 	args = append(args, path)
+	return runDiff(ctx, repo, args)
+}
+
+func runDiff(ctx context.Context, repo string, args []string) (text string, truncated bool, err error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repo, "-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 	cap1 := &diffCapture{max: 512 << 10}

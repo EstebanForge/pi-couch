@@ -259,6 +259,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /api/sessions/{key}/commits", a.apiCommits)
 	mux.HandleFunc("GET /api/sessions/{key}/repos", a.apiRepos)
 	mux.HandleFunc("GET /api/sessions/{key}/log", a.apiLog)
+	mux.HandleFunc("GET /api/sessions/{key}/commit", a.apiCommit)
 	mux.HandleFunc("GET /api/sessions/{key}/items/{seq}", a.apiItem)
 	mux.HandleFunc("GET /api/sessions/{key}/items/{seq}/image", a.apiItemImage)
 	mux.HandleFunc("GET /api/sessions/{key}/artifacts", a.apiArtifacts)

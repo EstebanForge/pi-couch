@@ -403,6 +403,31 @@ export async function getLog(
 	return (await res.json()) as { commits: Commit[] };
 }
 
+export async function getCommitFiles(
+	key: string,
+	repo: string,
+	hash: string,
+): Promise<{ hash: string; files: ChangeFile[] }> {
+	const res = await fetch(
+		`/api/sessions/${encodeURIComponent(key)}/commit?repo=${encodeURIComponent(repo)}&hash=${encodeURIComponent(hash)}`,
+	);
+	if (!res.ok) throw new Error(`commit ${res.status}`);
+	return (await res.json()) as { hash: string; files: ChangeFile[] };
+}
+
+export async function getCommitDiff(
+	key: string,
+	repo: string,
+	hash: string,
+	file: string,
+): Promise<ChangesDiff> {
+	const res = await fetch(
+		`/api/sessions/${encodeURIComponent(key)}/commit?repo=${encodeURIComponent(repo)}&hash=${encodeURIComponent(hash)}&file=${encodeURIComponent(file)}`,
+	);
+	if (!res.ok) throw new Error(`commit diff ${res.status}`);
+	return (await res.json()) as ChangesDiff;
+}
+
 /** One transcript item's untruncated text (tool output, bash). */
 export async function getItemText(key: string, seq: number): Promise<string> {
 	const res = await fetch(`/api/sessions/${encodeURIComponent(key)}/items/${seq}`);

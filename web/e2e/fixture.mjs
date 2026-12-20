@@ -356,6 +356,33 @@ export async function startFixture() {
 				});
 				return;
 			}
+			if (path === "/api/sessions/demo/commit" && req.method === "GET") {
+				const hash = url.searchParams.get("hash") || "";
+				const file = url.searchParams.get("file") || "";
+				if (file) {
+					json(res, 200, {
+						file,
+						diff: `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-commit old\n+commit new\n`,
+						truncated: false,
+					});
+					return;
+				}
+				json(res, 200, {
+					hash,
+					files: [
+						{
+							path: "commit.txt",
+							staged: "M",
+							work: "",
+							added: 1,
+							deleted: 1,
+							binary: false,
+							label: "mod",
+						},
+					],
+				});
+				return;
+			}
 			if (path === "/api/sessions/demo/files" && req.method === "GET") {
 				const dir = url.searchParams.get("dir") || "";
 				if (dir === "sub") {

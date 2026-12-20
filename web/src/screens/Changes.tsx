@@ -12,7 +12,16 @@ import type {
 	RepoHit,
 	SessionCommit,
 } from "../api";
-import { getChanges, getCommits, getDiff, getLog, getRepos, sendAllComments } from "../api";
+import {
+	getChanges,
+	getCommitDiff,
+	getCommitFiles,
+	getCommits,
+	getDiff,
+	getLog,
+	getRepos,
+	sendAllComments,
+} from "../api";
 import { parseDiff } from "../changes-diff";
 import { dropPick, loadPick, pickerMode, savePick } from "../changes-repos";
 import { FaXmark } from "../components/fa";
@@ -85,6 +94,9 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 	const [view, setView] = useState<"changes" | "history">("changes");
 	const [commits, setCommits] = useState<Commit[] | null>(null);
 	const [logLoading, setLogLoading] = useState(false);
+	const [openCommit, setOpenCommit] = useState<Commit | null>(null);
+	const [commitFiles, setCommitFiles] = useState<ChangeFile[] | null>(null);
+	const [commitFilesLoading, setCommitFilesLoading] = useState(false);
 	// Commits this session's own tool results reported, for the
 	// history badges.
 	const [sessionCommits, setSessionCommits] = useState<SessionCommit[]>([]);
@@ -182,6 +194,10 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 		setPicked(path);
 		setView("changes");
 		setCommits(null);
+		setOpenCommit(null);
+		setCommitFiles(null);
+		setOpenFile(null);
+		setDiff(null);
 	};
 
 	const changeRepo = () => {
@@ -190,6 +206,10 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 		setRepos(null);
 		setView("changes");
 		setCommits(null);
+		setOpenCommit(null);
+		setCommitFiles(null);
+		setOpenFile(null);
+		setDiff(null);
 	};
 
 	useEffect(() => {
@@ -203,17 +223,41 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 		const url = `/api/stream/changes/${encodeURIComponent(sessionKey)}${picked ? `?repo=${encodeURIComponent(picked)}` : ""}`;
 		const stream = connectStream(url, {
 			onEvent: (name) => {
-				if (name === "reset") refresh(openFile);
+				if (name === "reset") refresh(openCommit ? null : openFile);
 			},
 		});
 		return () => stream.close();
-	}, [sessionKey, openFile, refresh, picked]);
+	}, [sessionKey, openFile, openCommit, refresh, picked]);
 
 	const open = (f: ChangeFile) => {
 		if (f.label === "new" || f.binary) return;
 		setOpenFile(f.path);
 		setDiff(null);
 		refresh(f.path);
+	};
+
+	const openCommitDetail = (c: Commit) => {
+		if (!activeRepo) return;
+		setOpenCommit(c);
+		setCommitFiles(null);
+		setCommitFilesLoading(true);
+		setError("");
+		void getCommitFiles(sessionKey, activeRepo, c.hash)
+			.then((r) => setCommitFiles(r.files))
+			.catch((e: unknown) => {
+				setCommitFiles([]);
+				setError(String(e));
+			})
+			.finally(() => setCommitFilesLoading(false));
+	};
+
+	const openCommitFileDiff = (f: ChangeFile) => {
+		if (!openCommit || !activeRepo || f.binary) return;
+		setOpenFile(f.path);
+		setDiff(null);
+		void getCommitDiff(sessionKey, activeRepo, openCommit.hash, f.path)
+			.then(setDiff)
+			.catch(() => setDiff(null));
 	};
 
 	const saveDraft = () => {
@@ -263,9 +307,18 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 	const closeDiff = useCallback(() => {
 		setOpenFile(null);
 		setDiff(null);
-		refresh(null);
-	}, [refresh]);
-	// Back steps out one layer: comment sheet -> file diff -> changes list -> chat.
+		if (!openCommit) refresh(null);
+	}, [openCommit, refresh]);
+	const closeCommit = useCallback(() => {
+		setOpenCommit(null);
+		setCommitFiles(null);
+		setOpenFile(null);
+		setDiff(null);
+	}, []);
+	// Back steps out one layer:
+	//   Files:   comment sheet -> file diff -> changes list -> chat.
+	//   History: file diff -> commit files -> commit list -> chat.
+	useSheetBack(openCommit !== null, closeCommit);
 	useSheetBack(openFile !== null, closeDiff);
 	useSheetBack(sheet !== null, () => setSheet(null));
 
@@ -275,20 +328,22 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 			style={{ paddingBottom: "var(--safe-bottom, 0px)", paddingTop: "64px" }}
 		>
 			<ScreenHeader
-				title={openFile ?? "Changes"}
+				title={openFile ?? (openCommit ? openCommit.short : "Changes")}
 				subtitle={
-					activeRepo
-						? list?.branch || "no branch"
-						: repos !== null && repos.length > 1
-							? "pick a repository"
-							: "not a git repository"
+					openCommit
+						? openCommit.subject
+						: activeRepo
+							? list?.branch || "no branch"
+							: repos !== null && repos.length > 1
+								? "pick a repository"
+								: "not a git repository"
 				}
-				onBack={openFile ? closeDiff : () => history.back()}
+				onBack={openFile ? closeDiff : openCommit ? closeCommit : () => history.back()}
 			/>
 
 			<main className="flex-1 px-3 pb-40">
 				{error && <p className="mt-6 rounded-xl bg-base-200 p-4 text-sm text-error">{error}</p>}
-				{!openFile && activeRepo && (
+				{!openFile && !openCommit && activeRepo && (
 					<div className="mt-2 flex items-center justify-between gap-2">
 						<button
 							type="button"
@@ -367,28 +422,71 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 						)}
 					</ul>
 				)}
-				{!openFile && view === "history" && (
+				{!openFile && !openCommit && view === "history" && (
 					<ul className="mt-2 flex flex-col gap-1">
 						{logLoading && <p className="mt-6 px-1 text-sm text-muted">Loading history…</p>}
 						{!logLoading && (commits ?? []).length === 0 && (
 							<p className="mt-6 px-1 text-sm text-muted">No commits yet.</p>
 						)}
 						{(commits ?? []).map((c) => (
-							<li key={c.hash} className="rounded-xl bg-base-200 px-4 py-2.5">
-								<p className="truncate text-[13.5px]">
-									{c.subject}
-									{sessionCommits.some((sc) => c.hash.startsWith(sc.hash)) && (
-										<span className="ml-1.5 rounded-md bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-											this session
-										</span>
-									)}
-								</p>
-								<p className="mt-0.5 text-[11.5px] text-muted">
-									{c.short} · {c.author} · {relTime(new Date(c.time * 1000).toISOString())}
-								</p>
+							<li key={c.hash}>
+								<button
+									type="button"
+									onClick={() => openCommitDetail(c)}
+									className="w-full rounded-xl bg-base-200 px-4 py-2.5 text-left active:scale-[0.99]"
+								>
+									<p className="truncate text-[13.5px]">
+										{c.subject}
+										{sessionCommits.some((sc) => c.hash.startsWith(sc.hash)) && (
+											<span className="ml-1.5 rounded-md bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+												this session
+											</span>
+										)}
+									</p>
+									<p className="mt-0.5 text-[11.5px] text-muted">
+										{c.short} · {c.author} · {relTime(new Date(c.time * 1000).toISOString())}
+									</p>
+								</button>
 							</li>
 						))}
 					</ul>
+				)}
+				{!openFile && openCommit && (
+					<div className="mt-2 flex flex-col gap-2">
+						<div className="rounded-2xl bg-base-200 px-4 py-3">
+							<p className="text-[14px] font-medium">{openCommit.subject}</p>
+							<p className="mt-1 text-[11.5px] text-muted">
+								{openCommit.short} · {openCommit.author} ·{" "}
+								{relTime(new Date(openCommit.time * 1000).toISOString())}
+							</p>
+						</div>
+						{commitFilesLoading && <p className="mt-4 px-1 text-sm text-muted">Loading files…</p>}
+						{!commitFilesLoading && (commitFiles ?? []).length === 0 && (
+							<p className="mt-4 px-1 text-sm text-muted">No files changed in this commit.</p>
+						)}
+						<ul className="flex flex-col gap-2">
+							{(commitFiles ?? []).map((f) => (
+								<li key={f.path}>
+									<button
+										type="button"
+										disabled={f.binary}
+										onClick={() => openCommitFileDiff(f)}
+										className="flex w-full items-center gap-3 rounded-2xl bg-base-200 px-4 py-3 text-left active:scale-[0.99] disabled:opacity-60"
+									>
+										<span
+											className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${LABEL_COLOR[f.label] ?? "bg-base-300 text-muted"}`}
+										>
+											{f.label}
+										</span>
+										<span className="min-w-0 flex-1 truncate text-[14px]">{f.path}</span>
+										<span className="shrink-0 text-xs text-muted">
+											{f.binary ? "binary" : `+${f.added} −${f.deleted}`}
+										</span>
+									</button>
+								</li>
+							))}
+						</ul>
+					</div>
 				)}
 				{list &&
 					!list.repo &&
@@ -436,6 +534,7 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 								key={`${i}:${r.line ?? "x"}`}
 								type="button"
 								onClick={() => {
+									if (openCommit) return;
 									const anchor = rowAnchor(r);
 									if (!anchor) return;
 									const line = r.text.trimEnd();
@@ -457,7 +556,7 @@ export default function ChangesScreen({ sessionKey }: { sessionKey: string }) {
 												: r.kind === "meta"
 													? "px-2 text-muted/60"
 													: "px-2"
-								} ${rowAnchor(r) ? "hover:bg-base-300" : "cursor-default"}`}
+								} ${!openCommit && rowAnchor(r) ? "hover:bg-base-300" : "cursor-default"}`}
 							>
 								{r.line !== undefined && (
 									<span className="mr-2 inline-block w-8 shrink-0 select-none text-right text-muted/50">

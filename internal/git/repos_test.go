@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -144,5 +145,51 @@ func TestLog(t *testing.T) {
 	}
 	if _, err := Log(t.Context(), t.TempDir(), 10); err == nil {
 		t.Fatal("non-repo Log must fail")
+	}
+}
+
+func TestCommitFilesAndDiff(t *testing.T) {
+	repo := tempRepo(t)
+	run := func(args ...string) {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		c.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
+			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
+	}
+	write(repo, "a.txt", "one\ntwo\n")
+	run("add", "a.txt")
+	run("commit", "-qm", "second")
+	commits, err := Log(t.Context(), repo, 10)
+	if err != nil || len(commits) != 2 {
+		t.Fatalf("Log: %v %+v", err, commits)
+	}
+	// Root commit includes its added files via --root.
+	rootFiles, err := CommitFiles(t.Context(), repo, commits[1].Hash)
+	if err != nil || len(rootFiles) != 1 || rootFiles[0].Staged != "A" {
+		t.Fatalf("root CommitFiles: %v %+v", err, rootFiles)
+	}
+	rootDiff, _, err := CommitDiff(t.Context(), repo, commits[1].Hash, rootFiles[0].Path)
+	if err != nil || !strings.Contains(rootDiff, "+") {
+		t.Fatalf("root CommitDiff: %v %q", err, rootDiff)
+	}
+	// Normal commit reports modified file counts and diff.
+	files, err := CommitFiles(t.Context(), repo, commits[0].Hash)
+	if err != nil || len(files) != 1 || files[0].Path != "a.txt" || files[0].Staged != "M" || files[0].Added != 1 || files[0].Deleted != 0 {
+		t.Fatalf("CommitFiles: %v %+v", err, files)
+	}
+	diff, trunc, err := CommitDiff(t.Context(), repo, commits[0].Hash, "a.txt")
+	if err != nil || trunc || !strings.Contains(diff, "+two") {
+		t.Fatalf("CommitDiff: %v trunc=%v %q", err, trunc, diff)
+	}
+	// Invalid hashes are refused before invoking git.
+	if _, err := CommitFiles(t.Context(), repo, "--all"); err == nil {
+		t.Fatal("flag-like hash must fail")
+	}
+	if _, _, err := CommitDiff(t.Context(), repo, "HEAD", "a.txt"); err == nil {
+		t.Fatal("non-hex hash must fail")
 	}
 }

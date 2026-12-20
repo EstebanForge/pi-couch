@@ -771,3 +771,35 @@ test("changes diff and comment sheet back out one layer at a time", async () => 
 		"third back returns from changes list to the chat",
 	);
 });
+
+test("changes history navigates commit to files to diff and backs out one layer at a time", async () => {
+	fixture.reset();
+	await openSession();
+	await page.evaluate("localStorage.removeItem('pi-couch-repo:demo')");
+	await page.tap('button[aria-label="Changes"]');
+	await page.waitFor("document.body.innerText.includes('Pick a repository')", "repo picker");
+	await sleep(500);
+	await page.tapText("beta", "button", false);
+	await page.waitFor("document.body.innerText.includes('hello.txt')", "picked repo files");
+	await page.tapText("History", "button");
+	await page.waitFor("document.body.innerText.includes('second commit')", "history commits");
+	await page.tapText("second commit", "button", false);
+	await page.waitFor("document.body.innerText.includes('commit.txt')", "commit changed files");
+	await page.tapText("commit.txt", "button", false);
+	await page.waitFor("document.body.innerText.includes('commit new')", "commit file diff");
+	await page.evaluate("history.back()");
+	await page.waitFor(
+		"location.pathname === '/sessions/demo/changes' && !document.body.innerText.includes('commit new') && document.body.innerText.includes('commit.txt')",
+		"first back returns from commit diff to commit files",
+	);
+	await page.evaluate("history.back()");
+	await page.waitFor(
+		"location.pathname === '/sessions/demo/changes' && !document.body.innerText.includes('commit.txt') && document.body.innerText.includes('second commit')",
+		"second back returns from commit files to history list",
+	);
+	await page.evaluate("history.back()");
+	await page.waitFor(
+		"location.pathname === '/sessions/demo' && !!document.querySelector('textarea')",
+		"third back returns from history list to the chat",
+	);
+});

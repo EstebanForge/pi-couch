@@ -143,3 +143,52 @@ func TestAPILog(t *testing.T) {
 		t.Fatalf("outside log: %d %v", code, body)
 	}
 }
+
+func TestAPICommit(t *testing.T) {
+	root, repo := folderOfRepos(t, "alpha")
+	h, _ := repoTestApp(t, root)
+	code, body := getJSON(t, h, "/api/sessions/s1/log?repo="+url.QueryEscape(repo))
+	if code != http.StatusOK {
+		t.Fatalf("log: %d %v", code, body)
+	}
+	hash := body["commits"].([]any)[0].(map[string]any)["hash"].(string)
+
+	// Commit file list.
+	code, body = getJSON(t, h, "/api/sessions/s1/commit?repo="+url.QueryEscape(repo)+"&hash="+hash)
+	if code != http.StatusOK {
+		t.Fatalf("commit files: %d %v", code, body)
+	}
+	files, ok := body["files"].([]any)
+	if !ok || len(files) != 1 {
+		t.Fatalf("files: %v", body)
+	}
+	f := files[0].(map[string]any)
+	if f["path"] != "hello.txt" || f["label"] != "new" {
+		t.Fatalf("file: %v", f)
+	}
+
+	// Commit file diff.
+	code, body = getJSON(t, h, "/api/sessions/s1/commit?repo="+url.QueryEscape(repo)+"&hash="+hash+"&file=hello.txt")
+	if code != http.StatusOK || body["file"] != "hello.txt" || !strings.Contains(body["diff"].(string), "+line one") {
+		t.Fatalf("commit diff: %d %v", code, body)
+	}
+
+	// Unknown file is 404.
+	code, _ = getJSON(t, h, "/api/sessions/s1/commit?repo="+url.QueryEscape(repo)+"&hash="+hash+"&file=missing.txt")
+	if code != http.StatusNotFound {
+		t.Fatalf("missing file: %d", code)
+	}
+
+	// Invalid hash is 400.
+	code, body = getJSON(t, h, "/api/sessions/s1/commit?repo="+url.QueryEscape(repo)+"&hash=notahash")
+	if code != http.StatusBadRequest || body["error"] != "badhash" {
+		t.Fatalf("bad hash: %d %v", code, body)
+	}
+
+	// Jail holds here too.
+	outside := makeRepo(t)
+	code, body = getJSON(t, h, "/api/sessions/s1/commit?repo="+url.QueryEscape(outside)+"&hash="+hash)
+	if code != http.StatusBadRequest || body["error"] != "badrepo" {
+		t.Fatalf("outside commit: %d %v", code, body)
+	}
+}

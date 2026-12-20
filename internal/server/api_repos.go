@@ -116,3 +116,72 @@ func (a *app) apiLog(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"commits": commits})
 }
+
+func commitFileLabel(status string) string {
+	switch status {
+	case "A":
+		return "new"
+	case "D":
+		return "del"
+	case "R":
+		return "ren"
+	case "M", "C", "T":
+		return "mod"
+	default:
+		return strings.ToLower(status)
+	}
+}
+
+// apiCommit answers GET /api/sessions/{key}/commit?repo=&hash=[&file=] with
+// the files changed in a commit, or one file's diff when ?file= is present.
+func (a *app) apiCommit(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("repo") == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "badrepo"})
+		return
+	}
+	hash := r.URL.Query().Get("hash")
+	if !git.ValidCommitHash(hash) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "badhash"})
+		return
+	}
+	repo, ok := a.sessionRepo(w, r, r.PathValue("key"))
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	files, err := git.CommitFiles(ctx, repo, hash)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "gitfail"})
+		return
+	}
+	if sel := r.URL.Query().Get("file"); sel != "" {
+		known := false
+		for _, f := range files {
+			if f.Path == sel {
+				known = !f.Binary
+				break
+			}
+		}
+		if !known {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "notfound"})
+			return
+		}
+		diff, truncated, err := git.CommitDiff(ctx, repo, hash, sel)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "gitfail"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"file": sel, "diff": diff, "truncated": truncated})
+		return
+	}
+	out := make([]changeFile, len(files))
+	for i, f := range files {
+		out[i] = changeFile{
+			Path: f.Path, Staged: f.Staged, Work: f.Work,
+			Added: f.Added, Deleted: f.Deleted, Binary: f.Binary,
+			Label: commitFileLabel(f.Staged),
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"hash": hash, "files": out})
+}
