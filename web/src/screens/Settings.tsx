@@ -5,7 +5,13 @@
 // stays rejected like everywhere else (material look fights dracula).
 import { Dialog, DialogButton, Segmented, SegmentedButton, Sheet, Toggle } from "konsta/react";
 import { useEffect, useState } from "react";
-import { getVersion, refreshModels } from "../api";
+import {
+	getQuotaSettings,
+	getVersion,
+	type QuotaProviderInfo,
+	refreshModels,
+	saveQuotaSettings,
+} from "../api";
 import { orderKeys, QUICK_KEYS } from "../chat/quick-keys";
 import { DirBrowser } from "../components/DirBrowser";
 import { FaArrowDown, FaArrowsRotate, FaArrowUp, FaCheck, FaPlus, FaXmark } from "../components/fa";
@@ -40,7 +46,6 @@ const ENTER_CHOICES: { value: EnterSendsPref; label: string; hint: string }[] = 
 const SPINNER_CHOICES: { value: SpinnerStyle; label: string }[] = [
 	{ value: "blocks", label: "Blocks" },
 	{ value: "gears", label: "Orbit" },
-	{ value: "hops", label: "Pulse" },
 ];
 
 export default function SettingsScreen() {
@@ -62,6 +67,10 @@ export default function SettingsScreen() {
 	const [version, setVersion] = useState<string | null>(null);
 	const [refreshing, setRefreshing] = useState(false);
 	const [refreshMsg, setRefreshMsg] = useState<string | null>(null);
+	const [quotaProviders, setQuotaProviders] = useState<QuotaProviderInfo[]>([]);
+	const [quotaEnabled, setQuotaEnabled] = useState<string[]>([]);
+	const [quotaSaving, setQuotaSaving] = useState(false);
+	const [quotaMsg, setQuotaMsg] = useState<string | null>(null);
 
 	// Same action as the model sheet's refresh icon; the server cache
 	// can sit for days, so both entry points force a re-fetch.
@@ -80,6 +89,28 @@ export default function SettingsScreen() {
 			.then((v) => setVersion(v.version))
 			.catch(() => {});
 	}, []);
+
+	useEffect(() => {
+		getQuotaSettings()
+			.then((s) => {
+				setQuotaProviders(s.providers);
+				setQuotaEnabled(s.enabled);
+			})
+			.catch(() => setQuotaMsg("Could not load quota providers"));
+	}, []);
+
+	const toggleQuota = (id: string) => {
+		if (quotaSaving) return;
+		const next = quotaEnabled.includes(id)
+			? quotaEnabled.filter((x) => x !== id)
+			: [...quotaEnabled, id];
+		setQuotaSaving(true);
+		setQuotaMsg(null);
+		saveQuotaSettings(next)
+			.then((s) => setQuotaEnabled(s.enabled))
+			.catch(() => setQuotaMsg("Save failed"))
+			.finally(() => setQuotaSaving(false));
+	};
 
 	// move swaps one key past its neighbor and persists the whole id
 	// list; the strip re-reads it at mount.
@@ -100,6 +131,54 @@ export default function SettingsScreen() {
 				className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-6 px-3 pt-[80px]"
 				style={{ paddingBottom: "var(--safe-bottom, 0px)" }}
 			>
+				<section>
+					<h2 className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+						Model catalog
+					</h2>
+					<div className="flex items-center justify-between rounded-2xl border border-base-content/10 bg-base-200/80 px-4 py-3.5 shadow-surface-sm backdrop-blur-sm">
+						<span className="text-[15px] font-medium text-base-content">Refresh model catalog</span>
+						<button
+							type="button"
+							onClick={refreshCatalog}
+							disabled={refreshing}
+							aria-label="Refresh model catalog"
+							className="press-scale flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/15 text-primary transition-colors disabled:opacity-50"
+						>
+							<FaArrowsRotate size={15} className={refreshing ? "animate-spin" : ""} />
+						</button>
+					</div>
+					<p className="px-1 pt-2 text-xs text-muted">
+						{refreshMsg ??
+							"Re-fetches the model list from pi. Use it after changing providers or model scopes."}
+					</p>
+				</section>
+
+				<section>
+					<h2 className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+						Quota providers
+					</h2>
+					<div className="overflow-hidden rounded-2xl border border-base-content/10 bg-base-200/80 shadow-surface-sm backdrop-blur-sm">
+						{quotaProviders.map((p, i) => (
+							<div
+								key={p.id}
+								className={`flex min-h-[50px] items-center justify-between px-4 ${i > 0 ? "border-t border-base-content/8" : ""}`}
+							>
+								<span className="text-[15px] font-medium text-base-content">{p.name}</span>
+								<Toggle
+									checked={quotaEnabled.includes(p.id)}
+									disabled={quotaSaving}
+									onChange={() => toggleQuota(p.id)}
+									colors={{ checkedBgMaterial: "bg-primary" }}
+								/>
+							</div>
+						))}
+					</div>
+					<p className="px-1 pt-2 text-xs text-muted">
+						{quotaMsg ??
+							"Pick which providers show on the quota page. All are off by default; the choice is saved on the server."}
+					</p>
+				</section>
+
 				<section>
 					<h2 className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
 						Color scheme
@@ -364,28 +443,6 @@ export default function SettingsScreen() {
 						Tap a command to edit it; the ✕ removes it after a confirmation. Entries starting with /
 						are pi commands: they fill the chat box so pi can take arguments. Anything else is bash
 						and runs right away in the session's folder. Clearing every entry restores the defaults.
-					</p>
-				</section>
-
-				<section>
-					<h2 className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
-						Model catalog
-					</h2>
-					<div className="flex items-center justify-between rounded-2xl border border-base-content/10 bg-base-200/80 px-4 py-3.5 shadow-surface-sm backdrop-blur-sm">
-						<span className="text-[15px] font-medium text-base-content">Refresh model catalog</span>
-						<button
-							type="button"
-							onClick={refreshCatalog}
-							disabled={refreshing}
-							aria-label="Refresh model catalog"
-							className="press-scale flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/15 text-primary transition-colors disabled:opacity-50"
-						>
-							<FaArrowsRotate size={15} className={refreshing ? "animate-spin" : ""} />
-						</button>
-					</div>
-					<p className="px-1 pt-2 text-xs text-muted">
-						{refreshMsg ??
-							"Re-fetches the model list from pi. Use it after changing providers or model scopes."}
 					</p>
 				</section>
 

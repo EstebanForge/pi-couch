@@ -3,7 +3,7 @@
 // plus an xterm palette for the terminal screen. Adding a scheme later
 // means appending one entry here; the Settings picker renders SCHEMES.
 
-export type SchemeId = "cobalt-next-dark" | "dracula";
+export type SchemeId = "catppuccin-latte" | "cobalt-next-dark" | "dracula";
 
 export type TermPalette = {
 	background: string;
@@ -32,13 +32,58 @@ export type TermPalette = {
 export type Scheme = {
 	id: SchemeId;
 	label: string;
+	mode: "light" | "dark";
 	vars: Record<string, string>;
 	term: TermPalette;
+};
+
+const LATTE: Scheme = {
+	id: "catppuccin-latte",
+	label: "Catppuccin Latte",
+	mode: "light",
+	vars: {
+		"--color-base-100": "#eff1f5",
+		"--color-base-200": "#e6e9ef",
+		"--color-base-300": "#dce0e8",
+		"--color-base-content": "#4c4f69",
+		"--color-muted": "#6c6f85",
+		"--color-primary": "#1e66f5",
+		"--color-primary-content": "#eff1f5",
+		"--color-secondary": "#ea76cb",
+		"--color-accent": "#179299",
+		"--color-success": "#40a02b",
+		"--color-warning": "#df8e1d",
+		"--color-error": "#d20f39",
+	},
+	term: {
+		background: "#eff1f5",
+		foreground: "#4c4f69",
+		cursor: "#dc8a78",
+		cursorAccent: "#eff1f5",
+		selectionBackground: "#ccd0da",
+		black: "#5c5f77",
+		red: "#d20f39",
+		green: "#40a02b",
+		yellow: "#df8e1d",
+		blue: "#1e66f5",
+		magenta: "#ea76cb",
+		cyan: "#179299",
+		white: "#acb0be",
+		brightBlack: "#6c6f85",
+		brightRed: "#d20f39",
+		brightGreen: "#40a02b",
+		brightYellow: "#df8e1d",
+		brightBlue: "#1e66f5",
+		brightMagenta: "#ea76cb",
+		brightCyan: "#179299",
+		brightWhite: "#bcc0cc",
+	},
 };
 
 const COBALT: Scheme = {
 	id: "cobalt-next-dark",
 	label: "Cobalt Next Dark",
+	mode: "dark",
 	vars: {
 		"--color-base-100": "#0b1c24",
 		"--color-base-200": "#11242e",
@@ -81,6 +126,7 @@ const COBALT: Scheme = {
 const DRACULA: Scheme = {
 	id: "dracula",
 	label: "Dracula",
+	mode: "dark",
 	vars: {
 		"--color-base-100": "#282a36",
 		"--color-base-200": "#21222c",
@@ -120,14 +166,16 @@ const DRACULA: Scheme = {
 	},
 };
 
-export const SCHEMES: Scheme[] = [COBALT, DRACULA];
+export const SCHEMES: Scheme[] = [LATTE, COBALT, DRACULA];
 
 export const DEFAULT_SCHEME: SchemeId = "cobalt-next-dark";
 
 import { prefKey, readPref, writePref } from "./prefs";
 
 export function schemeById(id: string): Scheme {
-	return SCHEMES.find((s) => s.id === id) ?? SCHEMES[0];
+	return (
+		SCHEMES.find((s) => s.id === id) ?? SCHEMES.find((s) => s.id === DEFAULT_SCHEME) ?? SCHEMES[0]
+	);
 }
 
 /** The active scheme: the stored choice when valid, else the default.
@@ -150,6 +198,8 @@ export function applyScheme(s: Scheme): void {
 	for (const [k, v] of Object.entries(s.vars)) {
 		document.documentElement.style.setProperty(k, v);
 	}
+	document.documentElement.classList.toggle("dark", s.mode === "dark");
+	document.documentElement.style.colorScheme = s.mode;
 	// the browser paints the status bar / address bar from this meta
 	document
 		.querySelector('meta[name="theme-color"]')

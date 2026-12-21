@@ -7,6 +7,13 @@ describe("schemes", () => {
 		expect(activeScheme().id).toBe("cobalt-next-dark");
 	});
 
+	it("carries catppuccin latte as the first light scheme", () => {
+		const latte = schemeById("catppuccin-latte");
+		expect(latte.label).toBe("Catppuccin Latte");
+		expect(latte.mode).toBe("light");
+		expect(SCHEMES[0].id).toBe("catppuccin-latte");
+	});
+
 	it("keeps dracula available", () => {
 		expect(schemeById("dracula").id).toBe("dracula");
 		expect(schemeById("dracula").label).toBe("Dracula");

@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { activeScheme } from "../theme";
 import { FaCaretDown, FaCaretRight, FaCheck, FaCopy } from "./fa";
 import { Spinner } from "./Spinner";
 
@@ -232,7 +233,7 @@ const loadMermaid = () => {
 		m.default.initialize({
 			startOnLoad: false,
 			securityLevel: "strict",
-			theme: "dark",
+			theme: activeScheme().mode === "dark" ? "dark" : "default",
 			// mermaid otherwise paints its own error diagram into <body>
 			suppressErrorRendering: true,
 		});

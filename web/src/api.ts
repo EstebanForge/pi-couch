@@ -733,6 +733,29 @@ export async function getQuotas(): Promise<QuotasSnapshot> {
 	return (await res.json()) as QuotasSnapshot;
 }
 
+export type QuotaProviderInfo = { id: string; name: string };
+
+export type QuotaSettings = {
+	providers: QuotaProviderInfo[];
+	enabled: string[];
+};
+
+export async function getQuotaSettings(): Promise<QuotaSettings> {
+	const res = await fetch("/api/quotas/settings");
+	if (!res.ok) throw new Error(`quota settings ${res.status}`);
+	return (await res.json()) as QuotaSettings;
+}
+
+export async function saveQuotaSettings(enabled: string[]): Promise<QuotaSettings> {
+	const res = await fetch("/api/quotas/settings", {
+		method: "PUT",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ enabled }),
+	});
+	if (!res.ok) throw new Error(`quota settings ${res.status}`);
+	return (await res.json()) as QuotaSettings;
+}
+
 export type SystemMetricsSample = {
 	cpu_percent: number;
 	memory_used_bytes: number;

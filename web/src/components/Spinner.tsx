@@ -23,9 +23,6 @@ export function Spinner({
 	if (style === "gears") {
 		return <SpinnerGears size={size} className={className} />;
 	}
-	if (style === "hops") {
-		return <SpinnerHops size={size} className={className} />;
-	}
 	const id = (n: string) => `${uid}${n}`;
 	const begin = (n: string) => `${id(n)}.end`;
 	const rect = (x: number, y: number, anims: React.ReactNode) => (
@@ -140,26 +137,6 @@ function SpinnerGears({ size, className }: { size: number; className: string }) 
 				width: Math.max(6, Math.round(size)),
 				height: Math.max(6, Math.round(size)),
 				["--size" as string]: `${(size / 50).toFixed(3)}px`,
-			}}
-		/>
-	);
-}
-
-// A pulsing dot: the span is the dot (currentColor, status colors carry
-// over) and two ring pseudos ripple outward on offset delays; reduced
-// motion keeps only the resting dot. Rendered at half unit scale (the
-// pasted 0.5px grid) so the dot reads smaller than the other spinners:
-// --size scales the 16-unit grid off half the size prop of the svg.
-function SpinnerHops({ size, className }: { size: number; className: string }) {
-	return (
-		<span
-			role="img"
-			aria-label="waiting"
-			className={`spinner-hops inline-block shrink-0 align-[-2px] ${className}`}
-			style={{
-				width: Math.max(4, Math.round(size / 2)),
-				height: Math.max(4, Math.round(size / 2)),
-				["--size" as string]: `${(size / 32).toFixed(3)}px`,
 			}}
 		/>
 	);

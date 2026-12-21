@@ -34,17 +34,10 @@ describe("Spinner", () => {
 		expect(renderToString(<Spinner />)).toContain("spinner-gears");
 	});
 
-	it("renders the pulse loader when hops is picked", () => {
-		const html = renderToString(<Spinner variant="hops" />);
-		expect(html).not.toContain("<svg");
-		expect(html).toContain("spinner-hops");
-		expect(html).toContain('aria-label="waiting"');
-	});
-
-	it("picks hops from the stored pref", () => {
+	it("falls back to blocks when the retired pulse pref is stored", () => {
 		stubStore("hops");
-		expect(spinnerStylePref()).toBe("hops");
-		expect(renderToString(<Spinner />)).toContain("spinner-hops");
+		expect(spinnerStylePref()).toBe("blocks");
+		expect(renderToString(<Spinner />)).toContain("<svg");
 	});
 
 	it("falls back to blocks on a junk or missing pref", () => {

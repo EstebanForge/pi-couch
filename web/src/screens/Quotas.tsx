@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getQuotas, type ProviderQuota, type QuotasSnapshot, type WindowQuota } from "../api";
+import {
+	getQuotaSettings,
+	getQuotas,
+	type ProviderQuota,
+	type QuotasSnapshot,
+	type WindowQuota,
+} from "../api";
 import { FaChevronLeft, FaGaugeHigh } from "../components/fa";
 import { Spinner } from "../components/Spinner";
 import SystemMetrics from "../components/SystemMetrics";
@@ -8,6 +14,7 @@ import { type PaceProjection, paceTooltip, projectPace } from "../pace";
 import { prefKey, readPref, writePref } from "../prefs";
 
 const QUOTAS_STORE = prefKey("quotas");
+const AUTO_REFRESH_MS = 10 * 60 * 1000;
 
 type Stored = { providers: ProviderQuota[]; updated_at: string };
 
@@ -27,6 +34,7 @@ export default function QuotasScreen() {
 	const [refreshing, setRefreshing] = useState(false);
 	const [updatedAt, setUpdatedAt] = useState<string>(stored.current?.updated_at ?? "");
 	const [error, setError] = useState("");
+	const [enabled, setEnabled] = useState<string[] | null>(null);
 	const syncRef = useRef<() => void>(() => {});
 
 	const apply = useCallback((snap: QuotasSnapshot) => {
@@ -39,11 +47,17 @@ export default function QuotasScreen() {
 		);
 	}, []);
 
+	useEffect(() => {
+		getQuotaSettings()
+			.then((s) => setEnabled(s.enabled))
+			.catch(() => setEnabled([]));
+	}, []);
+
 	// One fetch round per visit: the server answers the cache instantly
 	// when fresh and serves a stale snapshot with refreshing set while
 	// it revalidates, so the poll only continues while an update is
-	// truly in flight. Providers are capped at one round per 5 minutes
-	// server-side; this screen just shows that happening.
+	// truly in flight. Providers are capped at one round per 10 minutes
+	// server-side; the screen also re-checks on that same cadence.
 	useEffect(() => {
 		let dead = false;
 		let timer: ReturnType<typeof setInterval> | null = null;
@@ -84,11 +98,17 @@ export default function QuotasScreen() {
 			if (!timer) round(true);
 		};
 		round(true);
+		const auto = setInterval(() => {
+			if (!timer) round(true);
+		}, AUTO_REFRESH_MS);
 		return () => {
 			dead = true;
+			clearInterval(auto);
 			stop();
 		};
 	}, [apply]);
+
+	const visible = enabled === null ? [] : quotas.filter((p) => enabled.includes(p.id));
 
 	return (
 		<div
@@ -150,14 +170,26 @@ export default function QuotasScreen() {
 					</div>
 				)}
 
-				{loading && quotas.length === 0 ? (
+				{enabled === null || (loading && quotas.length === 0) ? (
 					<div className="flex h-[50dvh] flex-col items-center justify-center gap-3 text-muted">
 						<Spinner size={24} className="text-primary" />
-						<span className="text-[14px]">Querying provider balances…</span>
+						<span className="text-[14px]">
+							{enabled === null ? "Loading provider settings…" : "Querying provider balances…"}
+						</span>
+					</div>
+				) : visible.length === 0 ? (
+					<div className="flex flex-col items-center gap-2 rounded-3xl border border-base-content/10 bg-base-200/70 px-5 py-10 text-center text-muted">
+						<FaGaugeHigh size={22} />
+						<span className="text-[14px] font-medium text-base-content">
+							No quota providers enabled
+						</span>
+						<span className="text-[12.5px]">
+							Turn providers on in Settings to show their quota cards here.
+						</span>
 					</div>
 				) : (
 					<div className="flex flex-col gap-3.5">
-						{quotas.map((p) => (
+						{visible.map((p) => (
 							<ProviderCard key={p.id} provider={p} />
 						))}
 					</div>

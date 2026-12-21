@@ -65,11 +65,11 @@ export function setEnterSendsPref(v: EnterSendsPref): void {
 	writePref(prefKey("enterSends"), v === "auto" ? null : v);
 }
 
-export type SpinnerStyle = "blocks" | "gears" | "hops";
+export type SpinnerStyle = "blocks" | "gears";
 
 export function spinnerStylePref(): SpinnerStyle {
 	const v = readPref(prefKey("spinner"));
-	return v === "hops" || v === "gears" ? v : "blocks";
+	return v === "gears" ? v : "blocks";
 }
 
 export function setSpinnerStylePref(v: SpinnerStyle): void {

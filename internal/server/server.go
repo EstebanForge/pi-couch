@@ -305,6 +305,8 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /api/push/subscribe", a.pushSubscribe)
 	mux.HandleFunc("POST /api/push/unsubscribe", a.pushUnsubscribe)
 	mux.HandleFunc("GET /api/quotas", a.apiQuotas)
+	mux.HandleFunc("GET /api/quotas/settings", a.apiQuotaSettings)
+	mux.HandleFunc("PUT /api/quotas/settings", a.apiQuotaSettingsSave)
 	mux.HandleFunc("GET /api/system/metrics", a.apiSystemMetrics)
 	return gzipAPI(mux)
 }

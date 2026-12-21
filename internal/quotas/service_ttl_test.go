@@ -40,9 +40,9 @@ func newTestService() *Service {
 	return svc
 }
 
-func TestQuotaTTLIsFiveMinutes(t *testing.T) {
-	if quotaTTL != 5*time.Minute {
-		t.Fatalf("quotaTTL = %s, want 5m (provider-request cap)", quotaTTL)
+func TestQuotaTTLIsTenMinutes(t *testing.T) {
+	if quotaTTL != 10*time.Minute {
+		t.Fatalf("quotaTTL = %s, want 10m (provider-request cap)", quotaTTL)
 	}
 }
 
@@ -60,7 +60,7 @@ func TestServiceStaleServesSnapshotAndRevalidates(t *testing.T) {
 	snap1 := svc.Get()
 
 	svc.mu.Lock()
-	svc.cachedAt = time.Now().Add(-6 * time.Minute)
+	svc.cachedAt = time.Now().Add(-11 * time.Minute)
 	svc.mu.Unlock()
 
 	stale := svc.Get()
@@ -91,7 +91,7 @@ func TestServiceStaleSingleFlight(t *testing.T) {
 	svc.Get()
 
 	svc.mu.Lock()
-	svc.cachedAt = time.Now().Add(-6 * time.Minute)
+	svc.cachedAt = time.Now().Add(-11 * time.Minute)
 	svc.mu.Unlock()
 
 	svc.Get()

@@ -11,15 +11,26 @@ import (
 // quotaTTL caps how often providers are contacted: at most one fetch
 // round per window regardless of who asks (scheduled, screen open or
 // the refresh button), so the phone can never hammer provider APIs.
-const quotaTTL = 5 * time.Minute
+const quotaTTL = 10 * time.Minute
+
+// ProviderInfo is one supported quota provider as exposed to the
+// settings UI.
+type ProviderInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type providerFetcher struct {
+	idx  int
+	id   string
+	name string
+	fn   func(*http.Client) ProviderQuota
+}
 
 // Service coordinates cached fetches across all quota providers.
 type Service struct {
 	client   *http.Client
-	fetchers []struct {
-		idx int
-		fn  func(*http.Client) ProviderQuota
-	}
+	fetchers []providerFetcher
 	mu       sync.Mutex
 	cached   *QuotasSnapshot
 	cachedAt time.Time
@@ -27,22 +38,27 @@ type Service struct {
 	ready    chan struct{} // closed once the first cold fetch lands
 }
 
-func defaultFetchers() []struct {
-	idx int
-	fn  func(*http.Client) ProviderQuota
-} {
-	return []struct {
-		idx int
-		fn  func(*http.Client) ProviderQuota
-	}{
-		{0, fetchClaudeQuota},
-		{1, fetchCodexQuota},
-		{2, fetchCopilotQuota},
-		{3, fetchAntigravityQuota},
-		{4, fetchZaiQuota},
-		{5, fetchMinimaxQuota},
-		{6, fetchFireworksQuota},
+func defaultFetchers() []providerFetcher {
+	return []providerFetcher{
+		{0, "claude", "Claude", fetchClaudeQuota},
+		{1, "codex", "Codex", fetchCodexQuota},
+		{2, "copilot", "GitHub Copilot", fetchCopilotQuota},
+		{3, "antigravity", "Antigravity", fetchAntigravityQuota},
+		{4, "zai", "Zai GLM", fetchZaiQuota},
+		{5, "minimax", "MiniMax", fetchMinimaxQuota},
+		{6, "fireworks", "Fireworks Nexus", fetchFireworksQuota},
 	}
+}
+
+// SupportedProviders lists the providers the quotas service knows how
+// to fetch, in display order.
+func SupportedProviders() []ProviderInfo {
+	fs := defaultFetchers()
+	out := make([]ProviderInfo, 0, len(fs))
+	for _, f := range fs {
+		out = append(out, ProviderInfo{ID: f.id, Name: f.name})
+	}
+	return out
 }
 
 func NewService() *Service {

@@ -1,8 +1,9 @@
 import { App as KApp } from "konsta/react";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { usePath } from "./nav";
 import HomeScreen from "./screens/HomeList";
 import { connectSessions } from "./state/sessions";
+import { activeScheme, onSchemeChange } from "./theme";
 
 // Home stays eager. Session and secondary screens load on first visit.
 const ChangesScreen = lazy(() => import("./screens/Changes"));
@@ -47,8 +48,11 @@ export default function App() {
 	// One sessions socket for the SPA's lifetime; the store stays fed
 	// on every screen.
 	useEffect(() => connectSessions(), []);
+	const [scheme, setSchemeState] = useState(activeScheme);
+	useEffect(() => onSchemeChange(() => setSchemeState(activeScheme())), []);
+	const dark = scheme.mode === "dark";
 	return (
-		<KApp theme="material" dark className="dark">
+		<KApp theme="material" dark={dark} className={dark ? "dark" : undefined}>
 			<Suspense fallback={null}>
 				<Screen />
 			</Suspense>
