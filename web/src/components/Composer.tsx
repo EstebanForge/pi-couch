@@ -41,6 +41,7 @@ import { ESC_SETTLE_MS, orderKeys, type QuickKey } from "../chat/quick-keys";
 import { useDictation } from "../chat/use-dictation";
 import { tildify } from "../fmt";
 import { hapticConfirm, hapticTick } from "../haptics";
+import { modelLabel, modelParts } from "../modelLabel";
 import { useSheetBack } from "../nav";
 import {
 	effectiveEnterSends,
@@ -725,7 +726,7 @@ export const Composer = memo(function Composer(props: {
 						>
 							<FaSparkles size={13} className="shrink-0 text-primary" />
 							{modelMark && <Spinner size={12} className="shrink-0 text-primary" />}
-							<span className="truncate">{showModel || "model"}</span>
+							<span className="truncate">{showModel ? modelLabel(showModel) : "model"}</span>
 							<FaChevronDown size={11} className="shrink-0 text-muted" />
 						</button>
 						<button
@@ -1062,7 +1063,7 @@ export const Composer = memo(function Composer(props: {
 						<div className="flex items-center gap-2">
 							{props.model && (
 								<span className="h-7 min-w-0 flex-1 truncate rounded-md bg-primary/15 px-2 font-mono text-[11.5px] font-semibold leading-7 text-primary">
-									current: {props.model}
+									current: {modelLabel(props.model)}
 								</span>
 							)}
 							<button
@@ -1115,7 +1116,14 @@ export const Composer = memo(function Composer(props: {
 									}`}
 									onClick={() => applyModel(m.id)}
 								>
-									<span className="truncate">{m.id}</span>
+									<span className="min-w-0 flex-1" title={m.id}>
+										<span className="block truncate">{modelParts(m.id).name}</span>
+										{modelParts(m.id).subtitle && (
+											<span className="block truncate font-sans text-[11px] text-muted">
+												{modelParts(m.id).subtitle}
+											</span>
+										)}
+									</span>
 									{selected && <FaCheck size={14} className="shrink-0 text-primary" />}
 								</button>
 							);

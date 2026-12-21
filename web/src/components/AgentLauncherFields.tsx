@@ -8,6 +8,7 @@ import {
 } from "../attachments";
 import { swapDictatedTail } from "../chat/dictate-server";
 import { useDictation } from "../chat/use-dictation";
+import { modelLabel, modelParts } from "../modelLabel";
 import { clampThinking, levelsForModel } from "../thinking";
 import { FaCaretDown, FaMicrophone, FaPaperclip, FaStop, FaXmark } from "./fa";
 import { MicWave } from "./MicWave";
@@ -36,6 +37,7 @@ export function AgentLauncherFields({
 	const [model, setModel] = useState("");
 	const [thinking, setThinking] = useState("");
 	const [pick, setPick] = useState<"none" | "model" | "thinking">("none");
+	const [modelFilter, setModelFilter] = useState("");
 	const fileInput = useRef<HTMLInputElement>(null);
 	const nextId = useRef(1);
 	const mic = useDictation({
@@ -67,6 +69,7 @@ export function AgentLauncherFields({
 		setModel("");
 		setThinking("");
 		setPick("none");
+		setModelFilter("");
 	}, [opened, setFiles, mic.cancel]);
 
 	const uploading = files.some((f) => !f.path && !f.error);
@@ -99,9 +102,20 @@ export function AgentLauncherFields({
 		});
 	};
 
+	const modelFilterText = modelFilter.trim().toLowerCase();
+	const filteredModels = (models ?? []).filter(
+		(m) => modelFilterText === "" || m.id.toLowerCase().includes(modelFilterText),
+	);
+
 	const picker =
 		pick === "model" ? (
-			<div className="flex max-h-48 flex-col gap-1 overflow-y-auto rounded-2xl border border-base-content/10 bg-base-300/60 p-1.5 shadow-surface-sm backdrop-blur-sm">
+			<div className="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-2xl border border-base-content/10 bg-base-300/60 p-1.5 shadow-surface-sm backdrop-blur-sm">
+				<input
+					value={modelFilter}
+					onChange={(e) => setModelFilter(e.target.value)}
+					placeholder="Search models…"
+					className="mb-1 w-full rounded-xl border border-base-content/10 bg-base-200 px-3 py-2 text-[14px] outline-none focus:border-primary/60"
+				/>
 				<button
 					type="button"
 					disabled={busy}
@@ -118,7 +132,7 @@ export function AgentLauncherFields({
 				>
 					Agent default
 				</button>
-				{(models ?? []).map((m) => (
+				{filteredModels.map((m) => (
 					<button
 						key={m.id}
 						type="button"
@@ -133,15 +147,24 @@ export function AgentLauncherFields({
 							}
 							setPick("none");
 						}}
-						className={`press-scale block w-full truncate rounded-xl px-3 py-2 text-left font-mono text-[13.5px] transition-all ${
+						title={m.id}
+						className={`press-scale block w-full rounded-xl px-3 py-2 text-left font-mono text-[13.5px] transition-all ${
 							model === m.id
 								? "border border-primary/40 bg-primary/20 font-medium text-base-content"
 								: "text-base-content/80 active:bg-base-200"
 						}`}
 					>
-						{m.id}
+						<span className="block truncate">{modelParts(m.id).name}</span>
+						{modelParts(m.id).subtitle && (
+							<span className="block truncate font-sans text-[11px] text-muted">
+								{modelParts(m.id).subtitle}
+							</span>
+						)}
 					</button>
 				))}
+				{filteredModels.length === 0 && (
+					<div className="px-3 py-4 text-center text-[12.5px] text-muted">No models match.</div>
+				)}
 			</div>
 		) : pick === "thinking" ? (
 			<div className="flex flex-col gap-1 rounded-2xl border border-base-content/10 bg-base-300/60 p-1.5 shadow-surface-sm backdrop-blur-sm">
@@ -227,7 +250,7 @@ export function AgentLauncherFields({
 					onClick={() => setPick(pick === "model" ? "none" : "model")}
 					className="flex min-h-9 flex-1 items-center gap-1.5 rounded-lg bg-base-300 px-2.5 text-[13px]"
 				>
-					<span className="truncate">{model || "Agent default"}</span>
+					<span className="truncate">{model ? modelLabel(model) : "Agent default"}</span>
 					<FaCaretDown size={11} className="ml-auto shrink-0 text-muted" />
 				</button>
 				<button
