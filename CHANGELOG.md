@@ -2,6 +2,11 @@
 
 Started 2026-10-09 as a plan and a domain glossary. It grew into the phone I drive my work through. Dates below are approximate; the git log holds the precise trail.
 
+## 2026-12-21
+
+- Provider Quotas gains Fireworks Nexus: the server reads the local Nexus CLI sign-in and reports the Session (5h) and Monthly included-usage windows. Pro and Team plans show both; Enterprise shows the plan name without windows.
+- Model pickers get a search field, shorten Fireworks-style model ids by dropping the repeated account segment, and show the model name with its provider path as a subtitle.
+
 ## 2026-12-12
 
 - Artifacts gain a fourth kind: url. The agent declares a link and the phone opens it in the browser; list rows and transcript chips are external anchors, and loopback URLs are called out as unreachable from the viewing device. Markdown and html artifacts now carry prompt guidance to badge invented data as Sample Data and estimates as Estimates. The artifacts dir gains a retention sweep: entries older than artifact_retention_days (30 by default, 0 keeps everything) are deleted at boot and daily.

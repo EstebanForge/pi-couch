@@ -41,6 +41,7 @@ func defaultFetchers() []struct {
 		{3, fetchAntigravityQuota},
 		{4, fetchZaiQuota},
 		{5, fetchMinimaxQuota},
+		{6, fetchFireworksQuota},
 	}
 }
 
@@ -115,12 +116,11 @@ func (s *Service) revalidate() {
 // provider round trips must never block a Get.
 func (s *Service) fetch() QuotasSnapshot {
 	var wg sync.WaitGroup
-	providers := make([]ProviderQuota, 6)
-
 	fetchers := s.fetchers
 	if fetchers == nil {
 		fetchers = defaultFetchers()
 	}
+	providers := make([]ProviderQuota, len(fetchers))
 
 	wg.Add(len(fetchers))
 	for _, f := range fetchers {

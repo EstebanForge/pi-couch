@@ -4,7 +4,7 @@ import "time"
 
 // ProviderQuota holds normalized quota and limits for one AI provider.
 type ProviderQuota struct {
-	ID        string        `json:"id"`      // "claude", "codex", "copilot", "antigravity", "zai", "minimax"
+	ID        string        `json:"id"`      // "claude", "codex", "copilot", "antigravity", "zai", "minimax", "fireworks"
 	Name      string        `json:"name"`    // Display name
 	Plan      string        `json:"plan"`    // Tier / plan (e.g. "Pro", "Free", "Individual")
 	Windows   []WindowQuota `json:"windows"` // Tracked windows (session, daily, weekly, monthly)
