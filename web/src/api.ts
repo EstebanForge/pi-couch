@@ -738,6 +738,7 @@ export type QuotaProviderInfo = { id: string; name: string };
 export type QuotaSettings = {
 	providers: QuotaProviderInfo[];
 	enabled: string[];
+	order: string[];
 };
 
 export async function getQuotaSettings(): Promise<QuotaSettings> {
@@ -746,11 +747,14 @@ export async function getQuotaSettings(): Promise<QuotaSettings> {
 	return (await res.json()) as QuotaSettings;
 }
 
-export async function saveQuotaSettings(enabled: string[]): Promise<QuotaSettings> {
+export async function saveQuotaSettings(
+	enabled: string[],
+	order: string[],
+): Promise<QuotaSettings> {
 	const res = await fetch("/api/quotas/settings", {
 		method: "PUT",
 		headers: { "content-type": "application/json" },
-		body: JSON.stringify({ enabled }),
+		body: JSON.stringify({ enabled, order }),
 	});
 	if (!res.ok) throw new Error(`quota settings ${res.status}`);
 	return (await res.json()) as QuotaSettings;

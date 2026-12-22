@@ -4,7 +4,7 @@
 // the session. Konsta supplies the controls (Segmented, Toggle); List
 // stays rejected like everywhere else (material look fights dracula).
 import { Dialog, DialogButton, Segmented, SegmentedButton, Sheet, Toggle } from "konsta/react";
-import { useEffect, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import {
 	getQuotaSettings,
 	getVersion,
@@ -14,7 +14,15 @@ import {
 } from "../api";
 import { orderKeys, QUICK_KEYS } from "../chat/quick-keys";
 import { DirBrowser } from "../components/DirBrowser";
-import { FaArrowDown, FaArrowsRotate, FaArrowUp, FaCheck, FaPlus, FaXmark } from "../components/fa";
+import {
+	FaArrowDown,
+	FaArrowsRotate,
+	FaArrowUp,
+	FaCheck,
+	FaGripLines,
+	FaPlus,
+	FaXmark,
+} from "../components/fa";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { Spinner } from "../components/Spinner";
 import { useSheetBack } from "../nav";
@@ -36,6 +44,8 @@ import {
 	spinnerStylePref,
 } from "../prefs";
 import { activeScheme, SCHEMES, setScheme } from "../theme";
+import { attachDragReorder, type QuotaSaveStatus } from "./quotaDrag";
+import { SaveBadge } from "./SaveBadge";
 
 const ENTER_CHOICES: { value: EnterSendsPref; label: string; hint: string }[] = [
 	{ value: "auto", label: "Auto", hint: "send on a keyboard, newline on touch" },
@@ -69,8 +79,29 @@ export default function SettingsScreen() {
 	const [refreshMsg, setRefreshMsg] = useState<string | null>(null);
 	const [quotaProviders, setQuotaProviders] = useState<QuotaProviderInfo[]>([]);
 	const [quotaEnabled, setQuotaEnabled] = useState<string[]>([]);
-	const [quotaSaving, setQuotaSaving] = useState(false);
+	const [quotaOrder, setQuotaOrder] = useState<string[]>([]);
+	const [quotaSaveStatus, setQuotaSaveStatus] = useState<QuotaSaveStatus>("idle");
 	const [quotaMsg, setQuotaMsg] = useState<string | null>(null);
+	const [draggingQuota, setDraggingQuota] = useState<string | null>(null);
+	const [draggingKey, setDraggingKey] = useState<string | null>(null);
+	const [keysSaved, setKeysSaved] = useState(false);
+	const quotaListRef = useRef<HTMLDivElement | null>(null);
+	const quickListRef = useRef<HTMLDivElement | null>(null);
+	const quotaEnabledRef = useRef<string[]>([]);
+	quotaEnabledRef.current = quotaEnabled;
+	const quotaOrderRef = useRef<string[]>([]);
+	quotaOrderRef.current = quotaOrder;
+	const lastSavedRef = useRef<{ enabled: string[]; order: string[] }>({
+		enabled: [],
+		order: [],
+	});
+	const saveInFlightRef = useRef(false);
+	const pendingSaveRef = useRef<{ enabled: string[]; order: string[] } | null>(null);
+	const mountedRef = useRef(true);
+	const dragCleanupRef = useRef<(() => void) | null>(null);
+	const quotaDragRef = useRef(false);
+	const quickDragRef = useRef(false);
+	const quickDragCleanupRef = useRef<(() => void) | null>(null);
 
 	// Same action as the model sheet's refresh icon; the server cache
 	// can sit for days, so both entry points force a re-fetch.
@@ -91,25 +122,121 @@ export default function SettingsScreen() {
 	}, []);
 
 	useEffect(() => {
-		getQuotaSettings()
-			.then((s) => {
-				setQuotaProviders(s.providers);
-				setQuotaEnabled(s.enabled);
-			})
-			.catch(() => setQuotaMsg("Could not load quota providers"));
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+			dragCleanupRef.current?.();
+			quickDragCleanupRef.current?.();
+		};
 	}, []);
 
-	const toggleQuota = (id: string) => {
-		if (quotaSaving) return;
-		const next = quotaEnabled.includes(id)
-			? quotaEnabled.filter((x) => x !== id)
-			: [...quotaEnabled, id];
-		setQuotaSaving(true);
+	useEffect(() => {
+		let active = true;
+		getQuotaSettings()
+			.then((s) => {
+				if (!active) return;
+				lastSavedRef.current = { enabled: s.enabled, order: s.order };
+				setQuotaProviders(s.providers);
+				setQuotaEnabled(s.enabled);
+				setQuotaOrder(s.order);
+			})
+			.catch(() => {
+				if (!active) return;
+				setQuotaMsg("Could not load quota providers");
+			});
+		return () => {
+			active = false;
+		};
+	}, []);
+
+	const runQuotaSave = (enabled: string[], order: string[]) => {
+		saveInFlightRef.current = true;
+		setQuotaSaveStatus("saving");
 		setQuotaMsg(null);
-		saveQuotaSettings(next)
-			.then((s) => setQuotaEnabled(s.enabled))
-			.catch(() => setQuotaMsg("Save failed"))
-			.finally(() => setQuotaSaving(false));
+		saveQuotaSettings(enabled, order)
+			.then((s) => {
+				if (!mountedRef.current) return;
+				lastSavedRef.current = { enabled: s.enabled, order: s.order };
+				if (pendingSaveRef.current) {
+					const next = pendingSaveRef.current;
+					pendingSaveRef.current = null;
+					runQuotaSave(next.enabled, next.order);
+					return;
+				}
+				saveInFlightRef.current = false;
+				setQuotaEnabled(s.enabled);
+				if (!quotaDragRef.current) {
+					setQuotaOrder(s.order);
+				}
+				setQuotaSaveStatus("saved");
+			})
+			.catch(() => {
+				if (!mountedRef.current) return;
+				saveInFlightRef.current = false;
+				pendingSaveRef.current = null;
+				setQuotaEnabled(lastSavedRef.current.enabled);
+				setQuotaOrder(lastSavedRef.current.order);
+				setQuotaSaveStatus("error");
+				setQuotaMsg("Save failed");
+			});
+	};
+
+	const persistQuota = (enabled: string[], order: string[]) => {
+		quotaEnabledRef.current = enabled;
+		quotaOrderRef.current = order;
+		setQuotaEnabled(enabled);
+		setQuotaOrder(order);
+		if (saveInFlightRef.current) {
+			pendingSaveRef.current = { enabled, order };
+			return;
+		}
+		runQuotaSave(enabled, order);
+	};
+
+	const toggleQuota = (id: string) => {
+		const cur = quotaEnabledRef.current;
+		const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+		persistQuota(next, quotaOrderRef.current);
+	};
+
+	const moveQuota = (id: string, dir: -1 | 1) => {
+		const cur = quotaOrderRef.current;
+		const i = cur.indexOf(id);
+		const j = i + dir;
+		if (i < 0 || j < 0 || j >= cur.length) return;
+		const next = [...cur];
+		[next[i], next[j]] = [next[j], next[i]];
+		persistQuota(quotaEnabledRef.current, next);
+	};
+
+	const startQuotaDrag = (e: ReactPointerEvent<HTMLButtonElement>, id: string) => {
+		if (e.pointerType === "mouse" && e.button !== 0) return;
+		if (quotaDragRef.current) return;
+		const curOrder = quotaOrderRef.current;
+		if (!curOrder.includes(id)) return;
+		quotaDragRef.current = true;
+		setDraggingQuota(id);
+		dragCleanupRef.current = attachDragReorder({
+			event: e,
+			id,
+			order: curOrder,
+			list: quotaListRef.current,
+			rowSelector: "[data-quota-row]",
+			onReorder: (next) => {
+				quotaOrderRef.current = next;
+				setQuotaOrder(next);
+			},
+			onCommit: (finalOrder) => persistQuota(quotaEnabledRef.current, finalOrder),
+			onCancel: (baseOrder) => {
+				quotaOrderRef.current = baseOrder;
+				setQuotaOrder(baseOrder);
+			},
+			onFinish: () => {
+				dragCleanupRef.current = null;
+				quotaDragRef.current = false;
+				if (mountedRef.current) setDraggingQuota(null);
+			},
+		});
 	};
 
 	// move swaps one key past its neighbor and persists the whole id
@@ -122,6 +249,34 @@ export default function SettingsScreen() {
 		[next[i], next[j]] = [next[j], next[i]];
 		setOrder(next);
 		setQuickKeyOrder(next);
+		setKeysSaved(true);
+	};
+
+	const startKeyDrag = (e: ReactPointerEvent<HTMLButtonElement>, id: string) => {
+		if (e.pointerType === "mouse" && e.button !== 0) return;
+		if (quickDragRef.current) return;
+		if (!order.includes(id)) return;
+		quickDragRef.current = true;
+		setKeysSaved(false);
+		setDraggingKey(id);
+		quickDragCleanupRef.current = attachDragReorder({
+			event: e,
+			id,
+			order,
+			list: quickListRef.current,
+			rowSelector: "[data-quick-row]",
+			onReorder: setOrder,
+			onCommit: (finalOrder) => {
+				setQuickKeyOrder(finalOrder);
+				setKeysSaved(true);
+			},
+			onCancel: setOrder,
+			onFinish: () => {
+				quickDragCleanupRef.current = null;
+				quickDragRef.current = false;
+				if (mountedRef.current) setDraggingKey(null);
+			},
+		});
 	};
 
 	return (
@@ -154,28 +309,69 @@ export default function SettingsScreen() {
 				</section>
 
 				<section>
-					<h2 className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
-						Quota providers
-					</h2>
-					<div className="overflow-hidden rounded-2xl border border-base-content/10 bg-base-200/80 shadow-surface-sm backdrop-blur-sm">
-						{quotaProviders.map((p, i) => (
-							<div
-								key={p.id}
-								className={`flex min-h-[50px] items-center justify-between px-4 ${i > 0 ? "border-t border-base-content/8" : ""}`}
-							>
-								<span className="text-[15px] font-medium text-base-content">{p.name}</span>
-								<Toggle
-									checked={quotaEnabled.includes(p.id)}
-									disabled={quotaSaving}
-									onChange={() => toggleQuota(p.id)}
-									colors={{ checkedBgMaterial: "bg-primary" }}
-								/>
-							</div>
-						))}
+					<div className="flex items-center justify-between gap-2 px-1 pb-2">
+						<h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+							Quota providers
+						</h2>
+						<SaveBadge status={quotaSaveStatus} error={quotaMsg} />
+					</div>
+					<div
+						ref={quotaListRef}
+						className={`overflow-hidden rounded-2xl border border-base-content/10 bg-base-200/80 shadow-surface-sm backdrop-blur-sm ${draggingQuota ? "select-none" : ""}`}
+					>
+						{quotaOrder.map((id, i) => {
+							const p = quotaProviders.find((x) => x.id === id);
+							if (!p) return null;
+							const isDragging = draggingQuota === id;
+							return (
+								<div
+									key={id}
+									data-quota-row
+									className={`flex min-h-[52px] items-center justify-between gap-2 px-2 transition-colors ${i > 0 ? "border-t border-base-content/8" : ""} ${isDragging ? "relative z-10 bg-primary/15 ring-1 ring-inset ring-primary/40 shadow-sm" : ""}`}
+								>
+									<button
+										type="button"
+										aria-label={`Drag ${p.name} to reorder`}
+										onPointerDown={(e) => startQuotaDrag(e, id)}
+										className={`flex h-11 w-10 shrink-0 touch-none items-center justify-center rounded-lg transition-colors active:bg-base-content/10 ${isDragging ? "cursor-grabbing text-primary" : "cursor-grab text-muted hover:text-base-content"}`}
+									>
+										<FaGripLines size={15} />
+									</button>
+									<span className="min-w-0 flex-1 truncate text-[15px] font-medium text-base-content">
+										{p.name}
+									</span>
+									<div className="flex shrink-0 items-center gap-1">
+										<button
+											type="button"
+											aria-label={`Move ${p.name} up`}
+											disabled={i === 0}
+											onClick={() => moveQuota(id, -1)}
+											className="press-scale flex size-8 items-center justify-center rounded-lg text-muted active:text-base-content disabled:opacity-30"
+										>
+											<FaArrowUp size={13} />
+										</button>
+										<button
+											type="button"
+											aria-label={`Move ${p.name} down`}
+											disabled={i === quotaOrder.length - 1}
+											onClick={() => moveQuota(id, 1)}
+											className="press-scale flex size-8 items-center justify-center rounded-lg text-muted active:text-base-content disabled:opacity-30"
+										>
+											<FaArrowDown size={13} />
+										</button>
+										<Toggle
+											checked={quotaEnabled.includes(id)}
+											onChange={() => toggleQuota(id)}
+											colors={{ checkedBgMaterial: "bg-primary" }}
+										/>
+									</div>
+								</div>
+							);
+						})}
 					</div>
 					<p className="px-1 pt-2 text-xs text-muted">
 						{quotaMsg ??
-							"Pick which providers show on the quota page. All are off by default; the choice is saved on the server."}
+							"Pick which providers show on the quota page and drag or use the arrows to set their order. All are off by default; the choice is saved on the server."}
 					</p>
 				</section>
 
@@ -285,9 +481,12 @@ export default function SettingsScreen() {
 				</section>
 
 				<section>
-					<h2 className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
-						Quick keys
-					</h2>
+					<div className="flex items-center justify-between px-1 pb-2">
+						<h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+							Quick keys
+						</h2>
+						<SaveBadge status={keysSaved ? "saved" : "idle"} error={null} />
+					</div>
 					<div className="flex items-center justify-between rounded-2xl border border-base-content/10 bg-base-200/80 px-4 py-3.5 shadow-surface-sm backdrop-blur-sm">
 						<span className="text-[15px] font-medium text-base-content">
 							Show the quick-keys strip in sessions
@@ -304,40 +503,56 @@ export default function SettingsScreen() {
 					<p className="px-1 pt-2 text-xs text-muted">
 						Esc, Enter, arrows and the dialog keys above the composer.
 					</p>
-					<div className="mt-3 overflow-hidden rounded-2xl border border-base-content/10 bg-base-200/80 shadow-surface-sm backdrop-blur-sm">
-						{order.map((id, i) => (
-							<div
-								key={id}
-								className={`flex items-center justify-between px-4 py-2 ${i > 0 ? "border-t border-base-content/8" : ""}`}
-							>
-								<span className="text-[15px] font-medium text-base-content">
-									{QUICK_KEYS.find((k) => k.id === id)?.label ?? id}
-								</span>
-								<span className="flex gap-1.5">
+					<div
+						ref={quickListRef}
+						className={`mt-3 overflow-hidden rounded-2xl border border-base-content/10 bg-base-200/80 shadow-surface-sm backdrop-blur-sm ${draggingKey ? "select-none" : ""}`}
+					>
+						{order.map((id, i) => {
+							const label = QUICK_KEYS.find((k) => k.id === id)?.label ?? id;
+							const isDragging = draggingKey === id;
+							return (
+								<div
+									key={id}
+									data-quick-row
+									className={`flex min-h-[52px] items-center justify-between gap-2 px-2 transition-colors ${i > 0 ? "border-t border-base-content/8" : ""} ${isDragging ? "relative z-10 bg-primary/15 ring-1 ring-inset ring-primary/40 shadow-sm" : ""}`}
+								>
 									<button
 										type="button"
-										aria-label={`Move ${id} up`}
-										disabled={i === 0}
-										onClick={() => move(id, -1)}
-										className="press-scale min-h-[38px] min-w-[44px] rounded-xl border border-base-content/8 bg-base-300/80 px-3 text-base-content active:bg-base-300 disabled:opacity-30"
+										aria-label={`Drag ${label} to reorder`}
+										onPointerDown={(e) => startKeyDrag(e, id)}
+										className={`flex h-11 w-10 shrink-0 touch-none items-center justify-center rounded-lg transition-colors active:bg-base-content/10 ${isDragging ? "cursor-grabbing text-primary" : "cursor-grab text-muted hover:text-base-content"}`}
 									>
-										<FaArrowUp size={14} />
+										<FaGripLines size={15} />
 									</button>
-									<button
-										type="button"
-										aria-label={`Move ${id} down`}
-										disabled={i === order.length - 1}
-										onClick={() => move(id, 1)}
-										className="press-scale min-h-[38px] min-w-[44px] rounded-xl border border-base-content/8 bg-base-300/80 px-3 text-base-content active:bg-base-300 disabled:opacity-30"
-									>
-										<FaArrowDown size={14} />
-									</button>
-								</span>
-							</div>
-						))}
+									<span className="min-w-0 flex-1 truncate text-[15px] font-medium text-base-content">
+										{label}
+									</span>
+									<span className="flex shrink-0 gap-1.5">
+										<button
+											type="button"
+											aria-label={`Move ${id} up`}
+											disabled={i === 0}
+											onClick={() => move(id, -1)}
+											className="press-scale min-h-[38px] min-w-[44px] rounded-xl border border-base-content/8 bg-base-300/80 px-3 text-base-content active:bg-base-300 disabled:opacity-30"
+										>
+											<FaArrowUp size={14} />
+										</button>
+										<button
+											type="button"
+											aria-label={`Move ${id} down`}
+											disabled={i === order.length - 1}
+											onClick={() => move(id, 1)}
+											className="press-scale min-h-[38px] min-w-[44px] rounded-xl border border-base-content/8 bg-base-300/80 px-3 text-base-content active:bg-base-300 disabled:opacity-30"
+										>
+											<FaArrowDown size={14} />
+										</button>
+									</span>
+								</div>
+							);
+						})}
 					</div>
 					<p className="px-1 pt-2 text-xs text-muted">
-						Order the keys with the arrows; sessions pick it up on the next visit.
+						Drag or use the arrows to order the keys; sessions pick it up on the next visit.
 					</p>
 				</section>
 

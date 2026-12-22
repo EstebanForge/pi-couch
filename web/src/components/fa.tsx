@@ -194,6 +194,14 @@ export function FaFolder(props: FaProps) {
 	);
 }
 
+export function FaGripLines(props: FaProps) {
+	return (
+		<Fa viewBox="0 0 448 512" {...props}>
+			<path d="M32 288c-17.7 0-32 14.3-32 32s14.3 32 32 32l384 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L32 288zm0-160c-17.7 0-32 14.3-32 32s14.3 32 32 32l384 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L32 128z" />
+		</Fa>
+	);
+}
+
 export function FaGaugeHigh(props: FaProps) {
 	return (
 		<Fa viewBox="0 0 512 512" {...props}>

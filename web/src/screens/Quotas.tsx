@@ -35,6 +35,7 @@ export default function QuotasScreen() {
 	const [updatedAt, setUpdatedAt] = useState<string>(stored.current?.updated_at ?? "");
 	const [error, setError] = useState("");
 	const [enabled, setEnabled] = useState<string[] | null>(null);
+	const [order, setOrder] = useState<string[]>([]);
 	const syncRef = useRef<() => void>(() => {});
 
 	const apply = useCallback((snap: QuotasSnapshot) => {
@@ -49,7 +50,10 @@ export default function QuotasScreen() {
 
 	useEffect(() => {
 		getQuotaSettings()
-			.then((s) => setEnabled(s.enabled))
+			.then((s) => {
+				setEnabled(s.enabled);
+				setOrder(s.order);
+			})
 			.catch(() => setEnabled([]));
 	}, []);
 
@@ -108,7 +112,12 @@ export default function QuotasScreen() {
 		};
 	}, [apply]);
 
-	const visible = enabled === null ? [] : quotas.filter((p) => enabled.includes(p.id));
+	const visible =
+		enabled === null
+			? []
+			: order
+					.map((id) => quotas.find((p) => p.id === id))
+					.filter((p): p is ProviderQuota => p !== undefined && enabled.includes(p.id));
 
 	return (
 		<div
