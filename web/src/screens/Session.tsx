@@ -618,7 +618,7 @@ const Block = memo(function Block({
 				</span>
 			</button>
 			{pairs.some((p) => p.call && artifacts.has(p.call.seq)) && (
-				<div className="mt-0.5 space-y-0.5">
+				<div className="mt-2 space-y-0.5">
 					{pairs.map((p) => {
 						const a = p.call ? artifacts.get(p.call.seq) : null;
 						if (!a) return null;
