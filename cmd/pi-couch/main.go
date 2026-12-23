@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/EstebanForge/pi-couch/internal/config"
+	"github.com/EstebanForge/pi-couch/internal/doctor"
 	"github.com/EstebanForge/pi-couch/internal/driver"
 	"github.com/EstebanForge/pi-couch/internal/hc"
 	"github.com/EstebanForge/pi-couch/internal/pi"
@@ -25,6 +26,12 @@ import (
 )
 
 func main() {
+	// doctor must run before RecoverBoot: a diagnostic call must never
+	// count as a boot or trigger a rollback.
+	if len(os.Args) > 1 && os.Args[1] == "doctor" {
+		os.Exit(doctor.Run(os.Args[2:], os.Stdout, os.Stderr))
+	}
+
 	showVersion := flag.Bool("version", false, "print version and exit")
 	addr := flag.String("addr", "", "listen address override (config: addr)")
 	sessions := flag.String("sessions", "", "pi sessions root override (config: sessions_dir)")

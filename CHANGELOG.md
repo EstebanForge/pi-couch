@@ -2,6 +2,13 @@
 
 Started 2026-10-09 as a plan and a domain glossary. It grew into the phone I drive my work through. Dates below are approximate; the git log holds the precise trail.
 
+## 2026-12-23
+
+- The bridge re-posts an open dialog or questionnaire every 30 seconds, so a server restart or a dialog open past the 10-minute TTL keeps its phone card and ask answers still work. Closed or replaced dialog ids are tombstoned so a late heartbeat cannot bring them back.
+- New `just deploy` builds, installs, restarts, and fails unless the installed binary and running server report the version in version.go and healthz answers.
+- New `pi-couch doctor [--json]` runs read-only checks: config, token, running version, state files, bridge link and revision, multiplexer socket, serve socket, tailscale serve, and an advisory hc PATH capture check. It exits 1 on failures and runs before boot recovery, so it never triggers a rollback.
+- The bridge labels hc terminals with `pi.bridge`; doctor warns when live sessions still run an older bridge revision.
+
 ## 2026-12-21
 
 - Provider Quotas gains Fireworks Nexus: the server reads the local Nexus CLI sign-in and reports the Session (5h) and Monthly included-usage windows. Pro and Team plans show both; Enterprise shows the plan name without windows.

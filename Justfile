@@ -5,6 +5,10 @@ default:
 build:
     ./scripts/build.sh
 
+# Build, install, restart the user service, verify version and healthz
+deploy:
+    ./scripts/deploy.sh
+
 # Run local CI gates (Go, web checks, unit and mobile browser tests)
 ci:
     ./scripts/ci.sh
