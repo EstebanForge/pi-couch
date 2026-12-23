@@ -14,6 +14,10 @@ import (
 
 const bridgeTTL = 10 * time.Minute
 
+// bridgeClosedTTL stops a heartbeat that was in flight when a dialog
+// ended or was replaced from bringing the old entry back.
+const bridgeClosedTTL = 2 * time.Minute
+
 // BridgeDialog is one open blocking pi dialog, by session path.
 type BridgeDialog struct {
 	// ID is the per-dialog id the extension generates at start; the
@@ -46,6 +50,63 @@ type bridgeEntry struct {
 	expires time.Time
 }
 
+func bridgeDialogEqual(a, b BridgeDialog) bool {
+	if a.ID != b.ID || a.Kind != b.Kind || a.Title != b.Title || len(a.Questions) != len(b.Questions) {
+		return false
+	}
+	for i := range a.Questions {
+		qa, qb := a.Questions[i], b.Questions[i]
+		if qa.Question != qb.Question || qa.Header != qb.Header || qa.MultiSelect != qb.MultiSelect || len(qa.Options) != len(qb.Options) {
+			return false
+		}
+		for j := range qa.Options {
+			if qa.Options[j] != qb.Options[j] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// bridgeClosedKey and the tombstone helpers run under bridgeMu.
+func bridgeClosedKey(sessionPath, id string) string {
+	return sessionPath + "\x00" + id
+}
+
+func (a *app) bridgeTombstoneLocked(sessionPath, id string) {
+	if id == "" {
+		return
+	}
+	if a.bridgeClosed == nil {
+		a.bridgeClosed = map[string]time.Time{}
+	}
+	now := time.Now()
+	if len(a.bridgeClosed) >= 256 {
+		for k, exp := range a.bridgeClosed {
+			if now.After(exp) {
+				delete(a.bridgeClosed, k)
+			}
+		}
+	}
+	a.bridgeClosed[bridgeClosedKey(sessionPath, id)] = now.Add(bridgeClosedTTL)
+}
+
+func (a *app) bridgeClosedLocked(sessionPath, id string) bool {
+	if id == "" {
+		return false
+	}
+	key := bridgeClosedKey(sessionPath, id)
+	exp, ok := a.bridgeClosed[key]
+	if !ok {
+		return false
+	}
+	if time.Now().After(exp) {
+		delete(a.bridgeClosed, key)
+		return false
+	}
+	return true
+}
+
 // apiBridgeDialog records or clears a dialog. Answers 204; the body is
 // tiny and the extension retries nothing.
 func (a *app) apiBridgeDialog(w http.ResponseWriter, r *http.Request) {
@@ -65,11 +126,12 @@ func (a *app) apiBridgeDialog(w http.ResponseWriter, r *http.Request) {
 	if a.bridge == nil {
 		a.bridge = map[string]bridgeEntry{}
 	}
+	now := time.Now()
+	changed := false
 	if req.Phase == "start" {
 		// Entries key on session path and die by TTL, but paths of dead
 		// sessions linger forever; sweep expired ones once the map grows.
 		if len(a.bridge) >= 256 {
-			now := time.Now()
 			for p, e := range a.bridge {
 				if now.After(e.expires) {
 					delete(a.bridge, p)
@@ -81,25 +143,37 @@ func (a *app) apiBridgeDialog(w http.ResponseWriter, r *http.Request) {
 		// custom start must not downgrade a live ask. Any other kind is a
 		// different dialog family and replaces it.
 		skip := false
-		if e, ok := a.bridge[req.SessionPath]; ok && e.dialog.Kind == "ask" && req.Kind == "custom" && time.Now().Before(e.expires) {
+		if e, ok := a.bridge[req.SessionPath]; ok && e.dialog.Kind == "ask" && req.Kind == "custom" && now.Before(e.expires) {
 			skip = true
 		}
-		if !skip {
-			a.bridge[req.SessionPath] = bridgeEntry{
-				dialog:  BridgeDialog{ID: req.ID, Kind: req.Kind, Title: req.Title},
-				expires: time.Now().Add(bridgeTTL),
+		if !skip && !a.bridgeClosedLocked(req.SessionPath, req.ID) {
+			next := BridgeDialog{ID: req.ID, Kind: req.Kind, Title: req.Title}
+			old, exists := a.bridge[req.SessionPath]
+			if exists && old.dialog.ID != req.ID {
+				a.bridgeTombstoneLocked(req.SessionPath, old.dialog.ID)
+			}
+			switch {
+			case !exists || old.dialog.ID != req.ID || !bridgeDialogEqual(old.dialog, next):
+				a.bridge[req.SessionPath] = bridgeEntry{dialog: next, expires: now.Add(bridgeTTL)}
+				changed = true
+			default:
+				wasExpired := now.After(old.expires)
+				old.expires = now.Add(bridgeTTL)
+				a.bridge[req.SessionPath] = old
+				changed = wasExpired
 			}
 		}
-	} else if req.ID == "" {
-		// An id-less end comes from an older extension: clear regardless.
-		delete(a.bridge, req.SessionPath)
-	} else if e, ok := a.bridge[req.SessionPath]; ok && e.dialog.ID == req.ID {
-		// A replaced dialog carries a new id, so a late end for the old
-		// one must not clear the replacement.
-		delete(a.bridge, req.SessionPath)
+	} else {
+		if e, ok := a.bridge[req.SessionPath]; ok && (req.ID == "" || e.dialog.ID == req.ID) {
+			a.bridgeTombstoneLocked(req.SessionPath, e.dialog.ID)
+			delete(a.bridge, req.SessionPath)
+			changed = true
+		}
 	}
 	a.bridgeMu.Unlock()
-	a.wakeDialog()
+	if changed {
+		a.wakeDialog()
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

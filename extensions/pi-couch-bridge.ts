@@ -80,6 +80,10 @@ interface CommandContext {
 	navigateTree(targetId: string, options?: { summarize?: boolean }): Promise<{ cancelled: boolean }>;
 }
 
+// Bump on every bridge behavior change. Doctor compares it with the
+// installed file's value to flag agents still running old code.
+const BRIDGE_REV = "20261223";
+
 const HERDR_ENV = process.env.HERDR_ENV;
 const PANE_ID = process.env.HERDR_PANE_ID;
 // herdr-core (hc) presents itself through a different gate: the
@@ -124,6 +128,11 @@ function accessTokenForDial(): string {
 // phone answer while a questionnaire is open and re-emits it on pi's
 // event bus. One poll tick of latency per answer.
 const ASK_POLL_MS = 700;
+
+// Whole-state re-send while a dialog or questionnaire is open. The
+// server keeps bridge state in memory with a TTL; a heartbeat lets a
+// restarted server recover the card without changing old agents.
+const HEARTBEAT_MS = 30_000;
 
 // rpiv's answer channel reads camelCase (toolCallId / requestId /
 // questionIndex / optionIndexes); the server wire is snake_case, so
@@ -235,7 +244,10 @@ function labelTerminal(sessionPath: string | undefined): void {
 			jsonrpc: "2.0",
 			id: 1,
 			method: "terminal.label",
-			params: { terminal: HC_TERMINAL_ID, labels: { "pi.session": sessionPath } },
+			params: {
+				terminal: HC_TERMINAL_ID,
+				labels: { "pi.session": sessionPath, "pi.bridge": BRIDGE_REV },
+			},
 		})}\n`;
 		let buf = "";
 		socket.setTimeout(2000, () => socket.destroy());
@@ -278,23 +290,54 @@ export default function piCouchBridge(pi: ExtensionAPI) {
 	let depth = 0;
 	let sessionPath: string | undefined;
 	let dialogID: string | undefined;
+	let openDialog:
+		| { kind: string; title: string | undefined; sessionPath: string | undefined; id: string }
+		| undefined;
+	let dialogHeartbeat: ReturnType<typeof setInterval> | undefined;
 	// Ask relay state: one open questionnaire per pane (the latest
 	// prompt wins), the pending poll timer, and the request id of the
 	// answer this extension last delivered from the phone.
 	let askID: string | undefined;
+	let askQuestions: AskQuestion[] | undefined;
+	let askSessionPath: string | undefined;
 	let askPoll: ReturnType<typeof setTimeout> | undefined;
+	let askHeartbeat: ReturnType<typeof setInterval> | undefined;
 	let askRequestID: string | undefined;
+
+	function startHeartbeat(fn: () => void): ReturnType<typeof setInterval> {
+		const timer = setInterval(fn, HEARTBEAT_MS);
+		(timer as unknown as { unref?: () => void }).unref?.();
+		return timer;
+	}
+
+	function stopDialogHeartbeat(): void {
+		if (dialogHeartbeat) {
+			clearInterval(dialogHeartbeat);
+			dialogHeartbeat = undefined;
+		}
+	}
+
+	function stopAskHeartbeat(): void {
+		if (askHeartbeat) {
+			clearInterval(askHeartbeat);
+			askHeartbeat = undefined;
+		}
+	}
 
 	function endAsk(): void {
 		const id = askID;
+		const path = askSessionPath ?? sessionPath;
 		askID = undefined;
 		askRequestID = undefined;
+		askQuestions = undefined;
+		askSessionPath = undefined;
+		stopAskHeartbeat();
 		if (askPoll) {
 			clearTimeout(askPoll);
 			askPoll = undefined;
 		}
 		if (!id) return;
-		postBridge("/api/bridge/ask", { phase: "close", tool_call_id: id, session_path: sessionPath });
+		postBridge("/api/bridge/ask", { phase: "close", tool_call_id: id, session_path: path });
 	}
 
 	function armAskPoll(): void {
@@ -327,6 +370,8 @@ export default function piCouchBridge(pi: ExtensionAPI) {
 		// ui_prompt_end must not mute every later dialog in the pane
 		depth = 0;
 		dialogID = undefined;
+		openDialog = undefined;
+		stopDialogHeartbeat();
 		endAsk();
 		// A non-TUI child inherits HC_TERMINAL_*/REX_BLOCK: it must not
 		// steal the parent's session label.
@@ -353,7 +398,13 @@ export default function piCouchBridge(pi: ExtensionAPI) {
 			// pi enforces one dialog at a time, so the id belongs to the
 			// outermost prompt - the one the server's entry describes.
 			dialogID = newDialogID();
+			openDialog = { kind: event.kind, title: event.title, sessionPath, id: dialogID };
 			dial("start", event.kind, event.title, sessionPath, dialogID);
+			stopDialogHeartbeat();
+			dialogHeartbeat = startHeartbeat(() => {
+				const open = openDialog;
+				if (open) dial("start", open.kind, open.title, open.sessionPath, open.id);
+			});
 		}
 	});
 	pi.on("ui_prompt_end", () => {
@@ -365,8 +416,11 @@ export default function piCouchBridge(pi: ExtensionAPI) {
 			if (underHerdr) {
 				pi.events.emit("herdr:blocked", { active: false });
 			}
-			dial("end", "", undefined, sessionPath, dialogID);
+			const open = openDialog;
+			dial("end", "", undefined, open?.sessionPath ?? sessionPath, open?.id ?? dialogID);
 			dialogID = undefined;
+			openDialog = undefined;
+			stopDialogHeartbeat();
 			// A lost rpiv blocked:false must not strand the poll; endAsk
 			// no-ops when no questionnaire is open.
 			endAsk();
@@ -385,13 +439,27 @@ export default function piCouchBridge(pi: ExtensionAPI) {
 		const id = event?.toolCallId;
 		const questions = event?.questions;
 		if (typeof id !== "string" || !Array.isArray(questions)) return;
+		stopAskHeartbeat();
 		askID = id;
+		askQuestions = questions;
+		askSessionPath = sessionPath;
 		askRequestID = undefined;
 		postBridge("/api/bridge/ask", {
 			phase: "open",
 			tool_call_id: id,
-			session_path: sessionPath,
+			session_path: askSessionPath,
 			questions,
+		});
+		askHeartbeat = startHeartbeat(() => {
+			const currentID = askID;
+			const currentQuestions = askQuestions;
+			if (!currentID || !currentQuestions) return;
+			postBridge("/api/bridge/ask", {
+				phase: "open",
+				tool_call_id: currentID,
+				session_path: askSessionPath,
+				questions: currentQuestions,
+			});
 		});
 		armAskPoll();
 	});

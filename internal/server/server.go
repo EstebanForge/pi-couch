@@ -59,6 +59,7 @@ type app struct {
 	awaiting       *awaitingDetector
 	bridgeMu       sync.Mutex
 	bridge         map[string]bridgeEntry // session path -> open pi dialog (bridge extension)
+	bridgeClosed   map[string]time.Time   // session path + dialog id -> tombstone expiry
 	askMu          sync.Mutex
 	askPends       map[string]*askPending // rpiv tool call id -> pending phone answer (ADR-0009)
 	rewindMu       sync.Mutex

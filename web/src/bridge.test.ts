@@ -327,6 +327,7 @@ describe("pi-couch bridge extension", () => {
 			expect(reqs[0].method).toBe("terminal.label");
 			expect(reqs[0].params.terminal).toBe("t9");
 			expect(reqs[0].params.labels["pi.session"]).toBe("/home/me/.pi/sessions/s.jsonl");
+			expect(reqs[0].params.labels["pi.bridge"]).toMatch(/^\d+$/);
 			core.close();
 		});
 
@@ -474,5 +475,104 @@ describe("pi-couch bridge extension", () => {
 			expect(last.ok).toBe(false);
 			expect(last.reason).toBe("Wait for the current response to finish");
 		});
+	});
+});
+
+describe("pi-couch bridge heartbeats", () => {
+	beforeEach(() => {
+		vi.stubEnv("HERDR_ENV", "1");
+		vi.stubEnv("HERDR_PANE_ID", "pane-1");
+		vi.stubEnv("HC_TERMINAL_ID", "");
+		vi.stubEnv("HC_TERMINAL_SOCKET", "");
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => ({ ok: true, status: 200 })),
+		);
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+	});
+
+	it("re-posts an open dialog until it ends", async () => {
+		const factory = await loadFactory();
+		const { pi, fire } = fakePi();
+		factory(pi);
+		fire("session_start", {}, sessionCtx);
+		fire("ui_prompt_start", startEvent);
+		expect(fetch).toHaveBeenCalledTimes(1);
+
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(fetch).toHaveBeenCalledTimes(2);
+		const bodies = await postBodies();
+		expect(bodies[1]).toMatchObject({
+			phase: "start",
+			kind: "confirm",
+			title: "Commit?",
+			session_path: sessionCtx.sessionManager.getSessionFile(),
+		});
+		expect(bodies[1].id).toBe(bodies[0].id);
+
+		fire("ui_prompt_end", { type: "ui_prompt_end", kind: "confirm" });
+		const settled = vi.mocked(fetch).mock.calls.length;
+		await vi.advanceTimersByTimeAsync(90_000);
+		expect(vi.mocked(fetch).mock.calls.length).toBe(settled);
+	});
+
+	it("re-posts an open ask with its questions until it closes", async () => {
+		const factory = await loadFactory();
+		const { pi, fire, fireEvent } = fakePi();
+		factory(pi);
+		fire("session_start", {}, sessionCtx);
+		const questions = [{ question: "Pick?", options: [{ label: "A" }] }];
+		const openPosts = () =>
+			vi
+				.mocked(fetch)
+				.mock.calls.filter(
+					([url, init]) =>
+						String(url).endsWith("/api/bridge/ask") &&
+						(init as RequestInit | undefined)?.method === "POST",
+				).length;
+		fireEvent("rpiv:ask-user:prompt", { toolCallId: "call-1", questions });
+		expect(openPosts()).toBe(1);
+
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(openPosts()).toBe(2);
+		const asks = vi
+			.mocked(fetch)
+			.mock.calls.filter(
+				([url, init]) =>
+					String(url).endsWith("/api/bridge/ask") &&
+					(init as RequestInit | undefined)?.method === "POST",
+			)
+			.map(
+				([, init]) => JSON.parse((init as RequestInit).body as string) as Record<string, unknown>,
+			);
+		expect(asks[1]).toMatchObject({
+			phase: "open",
+			tool_call_id: "call-1",
+			session_path: sessionCtx.sessionManager.getSessionFile(),
+			questions,
+		});
+
+		fireEvent("rpiv:ask-user:blocked", { active: false, toolCallId: "call-1" });
+		const settled = openPosts();
+		await vi.advanceTimersByTimeAsync(90_000);
+		expect(openPosts()).toBe(settled);
+	});
+
+	it("clears the dialog heartbeat on a new session", async () => {
+		const factory = await loadFactory();
+		const { pi, fire } = fakePi();
+		factory(pi);
+		fire("session_start", {}, sessionCtx);
+		fire("ui_prompt_start", startEvent);
+		fire("session_start", {}, sessionCtx);
+		const settled = vi.mocked(fetch).mock.calls.length;
+		await vi.advanceTimersByTimeAsync(90_000);
+		expect(vi.mocked(fetch).mock.calls.length).toBe(settled);
 	});
 });

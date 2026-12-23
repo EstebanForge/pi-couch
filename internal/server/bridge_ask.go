@@ -70,16 +70,32 @@ func (a *app) apiBridgeAsk(w http.ResponseWriter, r *http.Request) {
 	if a.bridge == nil {
 		a.bridge = map[string]bridgeEntry{}
 	}
+	now := time.Now()
+	changed := false
 	switch req.Phase {
 	case "open":
-		// A new questionnaire replaces any previous one for the path.
-		a.bridge[req.SessionPath] = bridgeEntry{
-			dialog:  BridgeDialog{ID: req.ToolCallID, Kind: "ask", Questions: req.Questions},
-			expires: time.Now().Add(bridgeTTL),
+		if !a.bridgeClosedLocked(req.SessionPath, req.ToolCallID) {
+			next := BridgeDialog{ID: req.ToolCallID, Kind: "ask", Questions: req.Questions}
+			old, exists := a.bridge[req.SessionPath]
+			if exists && old.dialog.ID != req.ToolCallID {
+				a.bridgeTombstoneLocked(req.SessionPath, old.dialog.ID)
+			}
+			switch {
+			case !exists || old.dialog.ID != req.ToolCallID || !bridgeDialogEqual(old.dialog, next):
+				a.bridge[req.SessionPath] = bridgeEntry{dialog: next, expires: now.Add(bridgeTTL)}
+				changed = true
+			default:
+				wasExpired := now.After(old.expires)
+				old.expires = now.Add(bridgeTTL)
+				a.bridge[req.SessionPath] = old
+				changed = wasExpired
+			}
 		}
 	case "close":
 		if e, ok := a.bridge[req.SessionPath]; ok && e.dialog.Kind == "ask" && e.dialog.ID == req.ToolCallID {
+			a.bridgeTombstoneLocked(req.SessionPath, e.dialog.ID)
 			delete(a.bridge, req.SessionPath)
+			changed = true
 		}
 		a.dropAskPending(req.ToolCallID, askAnswerResult{Code: "not_found", Reason: "questionnaire closed"})
 	default:
@@ -88,7 +104,9 @@ func (a *app) apiBridgeAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.bridgeMu.Unlock()
-	a.wakeDialog()
+	if changed {
+		a.wakeDialog()
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

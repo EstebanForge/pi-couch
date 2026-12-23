@@ -457,3 +457,55 @@ func TestDialogEqualQuestions(t *testing.T) {
 		t.Error("losing the questions must count as a change")
 	}
 }
+
+// A server restart drops the in-memory entry; the next ask heartbeat
+// must bring the questionnaire back with its questions.
+func TestBridgeAskHeartbeatRecoversAfterRestart(t *testing.T) {
+	before := &app{logger: testLogger()}
+	askOpen(t, before, testAskOpenBody())
+
+	after := &app{logger: testLogger()}
+	askOpen(t, after, testAskOpenBody())
+	d, ok := after.bridgeDialog("/s/a.jsonl")
+	if !ok || d.Kind != "ask" || d.ID != testAskID || len(d.Questions) != 2 {
+		t.Fatalf("dialog = %+v ok=%v", d, ok)
+	}
+}
+
+// Once an expired ask is replaced by a custom dialog, a late ask
+// heartbeat must not downgrade the replacement back to ask.
+func TestBridgeAskHeartbeatAfterReplacementIgnored(t *testing.T) {
+	a := &app{logger: testLogger()}
+	askOpen(t, a, testAskOpenBody())
+	a.bridgeMu.Lock()
+	a.bridge["/s/a.jsonl"] = bridgeEntry{dialog: a.bridge["/s/a.jsonl"].dialog, expires: time.Now().Add(-time.Second)}
+	a.bridgeMu.Unlock()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/bridge/dialog", strings.NewReader(
+		`{"phase":"start","kind":"custom","session_path":"/s/a.jsonl","id":"uuid-1"}`))
+	req.Host = "127.0.0.1:8090"
+	rec := httptest.NewRecorder()
+	a.apiBridgeDialog(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("custom start: code=%d, want 204", rec.Code)
+	}
+	if d, ok := a.bridgeDialog("/s/a.jsonl"); !ok || d.Kind != "custom" || d.ID != "uuid-1" {
+		t.Fatalf("setup: dialog = %+v ok=%v", d, ok)
+	}
+
+	askOpen(t, a, testAskOpenBody())
+	if d, ok := a.bridgeDialog("/s/a.jsonl"); !ok || d.Kind != "custom" || d.ID != "uuid-1" {
+		t.Fatalf("late ask heartbeat downgraded the dialog: %+v ok=%v", d, ok)
+	}
+}
+
+// A close followed by an in-flight open heartbeat must stay closed.
+func TestBridgeAskHeartbeatAfterCloseDoesNotResurrect(t *testing.T) {
+	a := &app{logger: testLogger()}
+	askOpen(t, a, testAskOpenBody())
+	askOpen(t, a, `{"phase":"close","tool_call_id":"`+testAskID+`","session_path":"/s/a.jsonl"}`)
+	askOpen(t, a, testAskOpenBody())
+	if _, ok := a.bridgeDialog("/s/a.jsonl"); ok {
+		t.Fatal("late ask heartbeat resurrected the closed questionnaire")
+	}
+}
